@@ -1,0 +1,109 @@
+{
+  "name": "3 V Rigid LED COB Filament Sticks",
+  "units": "mm",
+  "frame": {
+    "origin": "centre of stick",
+    "lengthAxis": "X",
+    "plusEnd": "+X",
+    "minusEnd": "-X",
+    "tabFlatFaces": "Z",
+    "tabWidthAxis": "Y"
+  },
+  "lengths": [
+    {
+      "name": "18.5mm",
+      "lengthMm": 18.5,
+      "litLengthMm": 10.5,
+      "coatingDiameterMm": 1.6,
+      "voltageV": 3,
+      "maxCurrentmA": 50,
+      "meshFile": "led_filament_18.5mm.bin",
+      "verts": 928,
+      "tris": 1848,
+      "box": [
+        -9.25,
+        9.25,
+        -0.8,
+        0.8,
+        -0.8,
+        0.8
+      ]
+    },
+    {
+      "name": "26mm",
+      "lengthMm": 26.0,
+      "litLengthMm": 18.0,
+      "coatingDiameterMm": 1.6,
+      "voltageV": 3,
+      "maxCurrentmA": 50,
+      "meshFile": "led_filament_26mm.bin",
+      "verts": 928,
+      "tris": 1848,
+      "box": [
+        -13.0,
+        13.0,
+        -0.8,
+        0.8,
+        -0.8,
+        0.8
+      ]
+    },
+    {
+      "name": "38mm",
+      "lengthMm": 38.0,
+      "litLengthMm": 30.0,
+      "coatingDiameterMm": 1.6,
+      "voltageV": 3,
+      "maxCurrentmA": 100,
+      "meshFile": "led_filament_38mm.bin",
+      "verts": 928,
+      "tris": 1848,
+      "box": [
+        -19.0,
+        19.0,
+        -0.8,
+        0.8,
+        -0.8,
+        0.8
+      ]
+    },
+    {
+      "name": "40mm",
+      "lengthMm": 40.0,
+      "litLengthMm": 30.0,
+      "coatingDiameterMm": 2.0,
+      "voltageV": 3,
+      "maxCurrentmA": 100,
+      "meshFile": "led_filament_40mm.bin",
+      "verts": 928,
+      "tris": 1848,
+      "box": [
+        -20.0,
+        20.0,
+        -1.0,
+        1.0,
+        -1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "68mm",
+      "lengthMm": 68.0,
+      "litLengthMm": 60.0,
+      "coatingDiameterMm": 1.6,
+      "voltageV": 3,
+      "maxCurrentmA": 100,
+      "meshFile": "led_filament_68mm.bin",
+      "verts": 928,
+      "tris": 1848,
+      "box": [
+        -34.0,
+        34.0,
+        -0.8,
+        0.8,
+        -0.8,
+        0.8
+      ]
+    }
+  ]
+}

@@ -1,0 +1,389 @@
+{
+  "title": "Pico Servo Gate (42 mm arm, 2 LEDs)",
+  "defaults": {
+    "wire_dia_mm": 1,
+    "lead_len_mm": 5
+  },
+  "config": {
+    "placed": true,
+    "style": "minimal"
+  },
+  "library": {
+    "format": "wire-studio-library-v1",
+    "note": "Uses verified real-STEP parts from public/lib/index.json.",
+    "parts": [
+      "af-1143-micro-servo",
+      "af-4090-usbc-breakout",
+      "kc-1x02-p2-54mm-vertical",
+      "kc-1x03-p2-54mm-vertical",
+      "kc-r-axial-din0414-l11-9"
+    ]
+  },
+  "parts": [
+    {
+      "id": "s1",
+      "type": "af-1143-micro-servo",
+      "pos": [
+        36,
+        12,
+        21
+      ],
+      "rot": [
+        90,
+        0,
+        0
+      ],
+      "label": "Adafruit 1143 micro servo",
+      "part_source": "library"
+    },
+    {
+      "id": "usb1",
+      "type": "af-4090-usbc-breakout",
+      "pos": [
+        -66,
+        -61.4,
+        0
+      ],
+      "rot": [
+        0,
+        0,
+        360
+      ],
+      "label": "USB-C 5V 1A in",
+      "part_source": "library"
+    },
+    {
+      "id": "r_lim",
+      "type": "kc-r-axial-din0414-l11-9",
+      "pos": [
+        -40,
+        -61.4,
+        2
+      ],
+      "rot": [
+        0,
+        0,
+        360
+      ],
+      "label": "1.2 ohm 2W servo limit",
+      "part_source": "library"
+    },
+    {
+      "id": "u1",
+      "type": "pico",
+      "pos": [
+        2,
+        -61.4,
+        0
+      ],
+      "rot": [
+        0,
+        0,
+        90
+      ],
+      "label": "Raspberry Pi Pico"
+    },
+    {
+      "id": "r_sig",
+      "type": "resistor",
+      "pos": [
+        38,
+        -47.4,
+        2
+      ],
+      "rot": [
+        0,
+        0,
+        90
+      ],
+      "label": "330 ohm servo PWM"
+    },
+    {
+      "id": "j_servo",
+      "type": "kc-1x03-p2-54mm-vertical",
+      "pos": [
+        52,
+        2,
+        0
+      ],
+      "rot": [
+        0,
+        0,
+        360
+      ],
+      "label": "Servo 3-pin header",
+      "part_source": "library"
+    },
+    {
+      "id": "r_gate",
+      "type": "resistor",
+      "pos": [
+        18,
+        -31.4,
+        2
+      ],
+      "rot": [
+        0,
+        0,
+        90
+      ],
+      "label": "180 ohm gate LED limit"
+    },
+    {
+      "id": "j_hinge",
+      "type": "kc-1x02-p2-54mm-vertical",
+      "pos": [
+        24,
+        -31.4,
+        0
+      ],
+      "rot": [
+        0,
+        0,
+        360
+      ],
+      "label": "Gate soft-lead post",
+      "part_source": "library"
+    },
+    {
+      "id": "j_contact",
+      "type": "kc-1x02-p2-54mm-vertical",
+      "pos": [
+        -6,
+        -27.4,
+        0
+      ],
+      "rot": [
+        0,
+        0,
+        360
+      ],
+      "label": "Gate contact post",
+      "part_source": "library"
+    },
+    {
+      "id": "led_g1",
+      "type": "led",
+      "pos": [
+        -24,
+        -27.4,
+        0
+      ],
+      "rot": [
+        0,
+        0,
+        360
+      ],
+      "label": "LED yellow"
+    },
+    {
+      "id": "led_g2",
+      "type": "led",
+      "pos": [
+        -38,
+        -27.4,
+        0
+      ],
+      "rot": [
+        0,
+        0,
+        360
+      ],
+      "label": "LED yellow"
+    }
+  ],
+  "nets": [
+    {
+      "insulated": true,
+      "name": "vbus_in",
+      "pins": [
+        [
+          "usb1",
+          "VBUS"
+        ],
+        [
+          "r_lim",
+          "1"
+        ]
+      ]
+    },
+    {
+      "insulated": true,
+      "name": "v5_lim",
+      "pins": [
+        [
+          "r_lim",
+          "2"
+        ],
+        [
+          "u1",
+          "VBUS"
+        ],
+        [
+          "j_servo",
+          "2"
+        ],
+        [
+          "r_gate",
+          "Pin 0"
+        ]
+      ]
+    },
+    {
+      "name": "pwm_raw",
+      "pins": [
+        [
+          "u1",
+          "GP16"
+        ],
+        [
+          "r_sig",
+          "Pin 0"
+        ]
+      ]
+    },
+    {
+      "name": "servo_pwm",
+      "pins": [
+        [
+          "r_sig",
+          "Pin 1"
+        ],
+        [
+          "j_servo",
+          "3"
+        ]
+      ]
+    },
+    {
+      "name": "gate_in",
+      "pins": [
+        [
+          "r_gate",
+          "Pin 1"
+        ],
+        [
+          "j_hinge",
+          "1"
+        ]
+      ]
+    },
+    {
+      "name": "gate_out",
+      "pins": [
+        [
+          "j_contact",
+          "1"
+        ],
+        [
+          "led_g1",
+          "anode"
+        ],
+        [
+          "led_g2",
+          "anode"
+        ]
+      ]
+    },
+    {
+      "name": "gnd",
+      "pins": [
+        [
+          "usb1",
+          "GND"
+        ],
+        [
+          "u1",
+          "GND3"
+        ],
+        [
+          "u1",
+          "GND7"
+        ],
+        [
+          "j_servo",
+          "1"
+        ],
+        [
+          "j_hinge",
+          "2"
+        ],
+        [
+          "led_g1",
+          "cathode"
+        ],
+        [
+          "led_g2",
+          "cathode"
+        ]
+      ]
+    }
+  ],
+  "switches": [
+    {
+      "id": "gate1",
+      "servoPartId": "s1",
+      "axisOrigin": [
+        36,
+        -21.4,
+        21
+      ],
+      "axisDirection": [
+        0,
+        1,
+        0
+      ],
+      "positions": [
+        {
+          "name": "open",
+          "angleDeg": 36
+        },
+        {
+          "name": "closed",
+          "angleDeg": 0
+        }
+      ],
+      "contacts": [
+        {
+          "nets": [
+            "gate_in",
+            "gate_out"
+          ],
+          "at": [
+            -6,
+            -21.4,
+            21.733
+          ],
+          "closedPositions": [
+            "closed"
+          ],
+          "closedAngleRangeDeg": [
+            0,
+            2
+          ]
+        }
+      ]
+    }
+  ],
+  "kinetic": {
+    "kind": "servo-gate",
+    "motorPartId": "s1",
+    "servoHeaderPartId": "j_servo",
+    "hingeFeedPartId": "j_hinge",
+    "contactPostPartId": "j_contact",
+    "armLengthMm": 42,
+    "openAngleDeg": 36,
+    "closedAngleDeg": 0,
+    "closedAngleRangeDeg": [
+      0,
+      2
+    ],
+    "gateInNetName": "gate_in",
+    "gateOutNetName": "gate_out",
+    "groundNetName": "gnd",
+    "switchedLedPartIds": [
+      "led_g1",
+      "led_g2"
+    ]
+  }
+}

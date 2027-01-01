@@ -1,0 +1,430 @@
+{
+  "title": "Brass Wire Helicopter (128 mm rotor)",
+  "defaults": {
+    "wire_dia_mm": 1,
+    "lead_len_mm": 5
+  },
+  "config": {
+    "placed": true,
+    "style": "minimal"
+  },
+  "library": {
+    "format": "wire-studio-library-v1",
+    "note": "Uses verified real-STEP parts from public/lib/index.json.",
+    "parts": [
+      "cell18650-tabs",
+      "kc-fuseholder-tr5-littel",
+      "kc-ptc-0zre0025ff",
+      "kc-r-axial-din0207-l6-3m",
+      "kc-r-axial-din0414-l11-9",
+      "led-filament-38mm",
+      "n20-gearmotor",
+      "pwm-speed-board-1803bk",
+      "sf-sw-slide-spdt"
+    ]
+  },
+  "parts": [
+    {
+      "id": "m1",
+      "type": "n20-gearmotor",
+      "pos": [
+        -18,
+        0,
+        14
+      ],
+      "rot": [
+        0,
+        0,
+        0
+      ],
+      "label": "Pololu #1097 150:1 LP 6V N20 gearmotor",
+      "part_source": "library"
+    },
+    {
+      "id": "bat1",
+      "type": "cell18650-tabs",
+      "pos": [
+        -58,
+        -68,
+        -2.85
+      ],
+      "rot": [
+        0,
+        0,
+        360
+      ],
+      "label": "18650 cell with factory solder tabs (3.7 V, 2500 mAh, 43.8-46 g)",
+      "part_source": "library"
+    },
+    {
+      "id": "fuse_cell",
+      "type": "kc-fuseholder-tr5-littel",
+      "pos": [
+        -12,
+        -56,
+        -2
+      ],
+      "rot": [
+        0,
+        0,
+        360
+      ],
+      "label": "Fast 500 mA TR5 fuse at + tab",
+      "part_source": "library"
+    },
+    {
+      "id": "sw_pwr",
+      "type": "sf-sw-slide-spdt",
+      "pos": [
+        -12,
+        -78,
+        0
+      ],
+      "rot": [
+        0,
+        0,
+        90
+      ],
+      "label": "Power slide switch",
+      "part_source": "library"
+    },
+    {
+      "id": "spd1",
+      "type": "pwm-speed-board-1803bk",
+      "pos": [
+        14,
+        -68,
+        -7.5
+      ],
+      "rot": [
+        0,
+        0,
+        -90
+      ],
+      "label": "Rotor speed knob",
+      "part_source": "library"
+    },
+    {
+      "id": "r_lim",
+      "type": "kc-r-axial-din0414-l11-9",
+      "pos": [
+        46,
+        -60,
+        0
+      ],
+      "rot": [
+        0,
+        0,
+        360
+      ],
+      "label": "10 ohm 2W N20 motor current limit",
+      "part_source": "library"
+    },
+    {
+      "id": "ptc_rotor",
+      "type": "kc-ptc-0zre0025ff",
+      "pos": [
+        -22,
+        -36,
+        -2
+      ],
+      "rot": [
+        0,
+        0,
+        360
+      ],
+      "label": "250 mA PTC polyfuse (rotor blade light-stick slip ring)",
+      "part_source": "library"
+    },
+    {
+      "id": "led_cockpit",
+      "type": "led",
+      "pos": [
+        -48.24,
+        -7.5,
+        17.8
+      ],
+      "rot": [
+        0,
+        0,
+        360
+      ],
+      "label": "LED orange"
+    },
+    {
+      "id": "led_landing",
+      "type": "led",
+      "pos": [
+        -56.8,
+        -27.5,
+        -2
+      ],
+      "rot": [
+        0,
+        0,
+        360
+      ],
+      "label": "LED white"
+    },
+    {
+      "id": "led_tail",
+      "type": "led",
+      "pos": [
+        107.34,
+        -5.5,
+        38.3
+      ],
+      "rot": [
+        0,
+        0,
+        360
+      ],
+      "label": "LED red"
+    },
+    {
+      "id": "r_landing",
+      "type": "resistor",
+      "pos": [
+        -58,
+        -36,
+        0
+      ],
+      "rot": [
+        0,
+        0,
+        90
+      ],
+      "label": "100 ohm landing light"
+    },
+    {
+      "id": "r_cockpit",
+      "type": "resistor",
+      "pos": [
+        -38,
+        -38,
+        0
+      ],
+      "rot": [
+        0,
+        0,
+        90
+      ],
+      "label": "150 ohm cockpit light"
+    },
+    {
+      "id": "r_tail",
+      "type": "resistor",
+      "pos": [
+        36,
+        -38,
+        0
+      ],
+      "rot": [
+        0,
+        0,
+        90
+      ],
+      "label": "150 ohm tail beacon"
+    }
+  ],
+  "nets": [
+    {
+      "name": "vbat_raw",
+      "insulated": true,
+      "pins": [
+        [
+          "bat1",
+          "+"
+        ],
+        [
+          "fuse_cell",
+          "1"
+        ]
+      ]
+    },
+    {
+      "name": "vbat_fused",
+      "insulated": true,
+      "pins": [
+        [
+          "fuse_cell",
+          "2"
+        ],
+        [
+          "sw_pwr",
+          "1"
+        ]
+      ]
+    },
+    {
+      "name": "vbus_in",
+      "insulated": true,
+      "pins": [
+        [
+          "sw_pwr",
+          "2"
+        ],
+        [
+          "spd1",
+          "Power+"
+        ],
+        [
+          "ptc_rotor",
+          "1"
+        ],
+        [
+          "r_landing",
+          "Pin 0"
+        ],
+        [
+          "r_tail",
+          "Pin 0"
+        ]
+      ]
+    },
+    {
+      "name": "v_spd_out",
+      "insulated": true,
+      "pins": [
+        [
+          "spd1",
+          "Motor+"
+        ],
+        [
+          "r_lim",
+          "1"
+        ]
+      ]
+    },
+    {
+      "name": "v_motor",
+      "insulated": true,
+      "pins": [
+        [
+          "r_lim",
+          "2"
+        ],
+        [
+          "m1",
+          "tab_a"
+        ]
+      ]
+    },
+    {
+      "name": "m_drain",
+      "insulated": true,
+      "pins": [
+        [
+          "spd1",
+          "Motor-"
+        ],
+        [
+          "m1",
+          "tab_b"
+        ]
+      ]
+    },
+    {
+      "name": "gnd",
+      "pins": [
+        [
+          "bat1",
+          "-"
+        ],
+        [
+          "spd1",
+          "Power-"
+        ],
+        [
+          "led_cockpit",
+          "cathode"
+        ],
+        [
+          "led_landing",
+          "cathode"
+        ],
+        [
+          "led_tail",
+          "cathode"
+        ]
+      ]
+    },
+    {
+      "name": "rotor_plus",
+      "pins": [
+        [
+          "ptc_rotor",
+          "2"
+        ],
+        [
+          "r_cockpit",
+          "Pin 0"
+        ]
+      ]
+    },
+    {
+      "name": "n_cockpit",
+      "pins": [
+        [
+          "r_cockpit",
+          "Pin 1"
+        ],
+        [
+          "led_cockpit",
+          "anode"
+        ]
+      ]
+    },
+    {
+      "name": "n_landing",
+      "pins": [
+        [
+          "r_landing",
+          "Pin 1"
+        ],
+        [
+          "led_landing",
+          "anode"
+        ]
+      ]
+    },
+    {
+      "name": "n_tail",
+      "pins": [
+        [
+          "r_tail",
+          "Pin 1"
+        ],
+        [
+          "led_tail",
+          "anode"
+        ]
+      ]
+    }
+  ],
+  "kinetic": {
+    "kind": "helicopter",
+    "motorPartId": "m1",
+    "rotorRadiusMm": 64,
+    "bladeCount": 4,
+    "bodyScale": 1,
+    "controlMode": "speed-board",
+    "powerSource": "cell-18650",
+    "cockpitLedPartIds": [
+      "led_cockpit"
+    ],
+    "landingLedPartIds": [
+      "led_landing"
+    ],
+    "tailLedPartId": "led_tail",
+    "groundNetName": "gnd",
+    "rotorPlusNetName": "rotor_plus",
+    "rotorPtcPartId": "ptc_rotor",
+    "bladeFilamentLengthMm": 38,
+    "bladeLedPartType": "led-filament-38mm",
+    "bladeResistorOhms": 33,
+    "bladeLedColor": "warm-white",
+    "switchPartId": "sw_pwr",
+    "speedKnobPartId": "spd1"
+  }
+}

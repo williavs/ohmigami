@@ -1,0 +1,324 @@
+{
+ "title": "2-transistor astable LED flasher",
+ "units": "mm",
+ "defaults": {
+  "lead_len_mm": 5,
+  "wire_dia_mm": 0.5,
+  "bend_radius_mm": 2.0
+ },
+ "base": {
+  "plane": "XY",
+  "z_offset": 0
+ },
+ "parts": [
+  {
+   "id": "power",
+   "type": "power",
+   "pos": [
+    -23.2,
+    -1.6,
+    0.0
+   ],
+   "rot": [
+    0,
+    0,
+    0
+   ],
+   "label": "5V in"
+  },
+  {
+   "id": "q1",
+   "type": "npn",
+   "pos": [
+    -5.33,
+    -13.37,
+    0.0
+   ],
+   "rot": [
+    0,
+    0,
+    0
+   ]
+  },
+  {
+   "id": "q2",
+   "type": "npn",
+   "pos": [
+    16.53,
+    -13.37,
+    0.0
+   ],
+   "rot": [
+    0,
+    0,
+    0
+   ]
+  },
+  {
+   "id": "d1",
+   "type": "led",
+   "pos": [
+    -5.17,
+    2.85,
+    0.0
+   ],
+   "rot": [
+    0,
+    0,
+    0
+   ],
+   "label": "LED red"
+  },
+  {
+   "id": "d2",
+   "type": "led",
+   "pos": [
+    16.37,
+    2.85,
+    0.0
+   ],
+   "rot": [
+    0,
+    0,
+    0
+   ],
+   "label": "LED red"
+  },
+  {
+   "id": "rc1",
+   "type": "resistor",
+   "pos": [
+    -2.08,
+    12.36,
+    0.0
+   ],
+   "rot": [
+    0,
+    0,
+    0
+   ],
+   "label": "470"
+  },
+  {
+   "id": "rc2",
+   "type": "resistor",
+   "pos": [
+    13.28,
+    12.36,
+    0.0
+   ],
+   "rot": [
+    0,
+    0,
+    0
+   ],
+   "label": "470"
+  },
+  {
+   "id": "rb1",
+   "type": "resistor",
+   "pos": [
+    -13.58,
+    8.27,
+    0.0
+   ],
+   "rot": [
+    0,
+    0,
+    0
+   ],
+   "label": "47k"
+  },
+  {
+   "id": "rb2",
+   "type": "resistor",
+   "pos": [
+    24.78,
+    8.27,
+    0.0
+   ],
+   "rot": [
+    0,
+    0,
+    0
+   ],
+   "label": "47k"
+  },
+  {
+   "id": "c1",
+   "type": "ecap",
+   "pos": [
+    0.6,
+    -5.31,
+    0.0
+   ],
+   "rot": [
+    0,
+    0,
+    0
+   ],
+   "label": "10µF"
+  },
+  {
+   "id": "c2",
+   "type": "ecap",
+   "pos": [
+    10.6,
+    -5.31,
+    0.0
+   ],
+   "rot": [
+    0,
+    0,
+    0
+   ],
+   "label": "10µF"
+  }
+ ],
+ "nets": [
+  {
+   "name": "gnd",
+   "color": "black",
+   "pins": [
+    [
+     "power",
+     "GND"
+    ],
+    [
+     "q1",
+     "E"
+    ],
+    [
+     "q2",
+     "E"
+    ]
+   ]
+  },
+  {
+   "name": "n1",
+   "color": "orange",
+   "pins": [
+    [
+     "d1",
+     "anode"
+    ],
+    [
+     "rc1",
+     "Pin 1"
+    ]
+   ]
+  },
+  {
+   "name": "n2",
+   "color": "green",
+   "pins": [
+    [
+     "c1",
+     "+"
+    ],
+    [
+     "d1",
+     "cathode"
+    ],
+    [
+     "q1",
+     "C"
+    ]
+   ]
+  },
+  {
+   "name": "n3",
+   "color": "orange",
+   "pins": [
+    [
+     "d2",
+     "anode"
+    ],
+    [
+     "rc2",
+     "Pin 1"
+    ]
+   ]
+  },
+  {
+   "name": "n4",
+   "color": "green",
+   "pins": [
+    [
+     "c2",
+     "+"
+    ],
+    [
+     "d2",
+     "cathode"
+    ],
+    [
+     "q2",
+     "C"
+    ]
+   ]
+  },
+  {
+   "name": "n5",
+   "color": "green",
+   "pins": [
+    [
+     "c2",
+     "-"
+    ],
+    [
+     "q1",
+     "B"
+    ],
+    [
+     "rb1",
+     "Pin 1"
+    ]
+   ]
+  },
+  {
+   "name": "n6",
+   "color": "green",
+   "pins": [
+    [
+     "c1",
+     "-"
+    ],
+    [
+     "q2",
+     "B"
+    ],
+    [
+     "rb2",
+     "Pin 1"
+    ]
+   ]
+  },
+  {
+   "name": "v5",
+   "color": "red",
+   "pins": [
+    [
+     "power",
+     "5.0V"
+    ],
+    [
+     "rb1",
+     "Pin 0"
+    ],
+    [
+     "rb2",
+     "Pin 0"
+    ],
+    [
+     "rc1",
+     "Pin 0"
+    ],
+    [
+     "rc2",
+     "Pin 0"
+    ]
+   ]
+  }
+ ]
+}

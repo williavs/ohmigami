@@ -1,0 +1,126 @@
+[
+ {
+  "name": "light-theremin-3d",
+  "label": "Light theremin",
+  "faults": 0,
+  "dangers": 0
+ },
+ {
+  "name": "reaction-game-3d",
+  "label": "Reaction game",
+  "faults": 0,
+  "dangers": 0
+ },
+ {
+  "name": "electronic-dice-3d",
+  "label": "Electronic dice",
+  "faults": 0,
+  "dangers": 0
+ },
+ {
+  "name": "mood-lamp-3d",
+  "label": "RGB mood lamp",
+  "faults": 0,
+  "dangers": 0
+ },
+ {
+  "name": "blowout-candle-3d",
+  "label": "Flicker candle",
+  "faults": 0,
+  "dangers": 0
+ },
+ {
+  "name": "running-lights-3d",
+  "label": "Running lights",
+  "faults": 0,
+  "dangers": 0
+ },
+ {
+  "name": "morse-key-3d",
+  "label": "Brass Morse key",
+  "faults": 0,
+  "dangers": 0
+ },
+ {
+  "name": "night-light-3d",
+  "label": "Night light",
+  "faults": 0,
+  "dangers": 0
+ },
+ {
+  "name": "heartbeat-3d",
+  "label": "Heartbeat lamp",
+  "faults": 0,
+  "dangers": 0
+ },
+ {
+  "name": "desk-thermometer-3d",
+  "label": "Desk thermometer",
+  "faults": 0,
+  "dangers": 0
+ },
+ {
+  "name": "music-box-3d",
+  "label": "Brass music box",
+  "faults": 0,
+  "dangers": 0
+ },
+ {
+  "name": "pixel-art-lamp-3d",
+  "label": "Pixel art lamp",
+  "faults": 0,
+  "dangers": 0
+ },
+ {
+  "name": "pico-triple-blink-3d",
+  "label": "Traffic lights",
+  "faults": 0,
+  "dangers": 0
+ },
+ {
+  "name": "18650-lantern-3d",
+  "label": "Brass lantern",
+  "faults": 0,
+  "dangers": 0
+ },
+ {
+  "name": "ferris-wheel-3d",
+  "faults": 0,
+  "dangers": 0
+ },
+ {
+  "name": "oil-rig-3d",
+  "faults": 0,
+  "dangers": 0
+ },
+ {
+  "name": "helicopter-3d",
+  "faults": 0,
+  "dangers": 0
+ },
+ {
+  "name": "servo-gate-3d",
+  "faults": 0,
+  "dangers": 0
+ },
+ {
+  "name": "carousel-3d",
+  "faults": 0,
+  "dangers": 0
+ },
+ {
+  "name": "flapping-bird-3d",
+  "faults": 0,
+  "dangers": 0
+ },
+ {
+  "name": "radar-3d",
+  "faults": 0,
+  "dangers": 0
+ },
+ {
+  "name": "rocket-pad-3d",
+  "faults": 0,
+  "dangers": 0
+ }
+]

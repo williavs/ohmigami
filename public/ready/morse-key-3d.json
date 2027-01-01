@@ -1,0 +1,505 @@
+{
+ "title": "Brass Morse key",
+ "units": "mm",
+ "defaults": {
+  "lead_len_mm": 5,
+  "wire_dia_mm": 1,
+  "bend_radius_mm": 2
+ },
+ "base": {
+  "plane": "XY",
+  "z_offset": 0
+ },
+ "parts": [
+  {
+   "id": "bat1",
+   "type": "cell18650-tabs",
+   "pos": [
+    43.18,
+    -21.59,
+    0
+   ],
+   "rot": [
+    0,
+    0,
+    360
+   ],
+   "label": "18650 tabbed cell",
+   "part_source": "library"
+  },
+  {
+   "id": "fuse_cell",
+   "type": "kc-fuseholder-tr5-littel",
+   "pos": [
+    44.45,
+    1.27,
+    -8.2
+   ],
+   "rot": [
+    0,
+    0,
+    360
+   ],
+   "label": "Fast TR5 cell fuse",
+   "part_source": "library"
+  },
+  {
+   "id": "chg1",
+   "type": "af-2465-powerboost-1000c",
+   "pos": [
+    42.45,
+    22.86,
+    0
+   ],
+   "rot": [
+    0,
+    0,
+    360
+   ],
+   "label": "PowerBoost 1000C",
+   "part_source": "library"
+  },
+  {
+   "id": "ptc1",
+   "type": "kc-ptc-0zre0025ff",
+   "pos": [
+    97.79,
+    8.89,
+    -9.2
+   ],
+   "rot": [
+    0,
+    0,
+    360
+   ],
+   "label": "250mA PTC polyfuse",
+   "part_source": "library"
+  },
+  {
+   "id": "sw_pwr",
+   "type": "sf-sw-slide-spdt",
+   "pos": [
+    99.06,
+    -3.81,
+    0
+   ],
+   "rot": [
+    0,
+    0,
+    360
+   ],
+   "label": "On/off switch",
+   "part_source": "library"
+  },
+  {
+   "id": "key1",
+   "type": "kc-phoenix-mkds-1-5-2-5",
+   "pos": [
+    -46.99,
+    -15.24,
+    0
+   ],
+   "rot": [
+    0,
+    0,
+    360
+   ],
+   "label": "Morse key contact pair",
+   "part_source": "library"
+  },
+  {
+   "id": "r_pd",
+   "type": "resistor",
+   "pos": [
+    -11.43,
+    6.35,
+    0
+   ],
+   "rot": [
+    0,
+    0,
+    360
+   ],
+   "label": "10k"
+  },
+  {
+   "id": "u1",
+   "type": "ne555",
+   "pos": [
+    -27.94,
+    -2.54,
+    0
+   ],
+   "rot": [
+    0,
+    0,
+    360
+   ]
+  },
+  {
+   "id": "r1",
+   "type": "resistor",
+   "pos": [
+    -31.75,
+    -20.32,
+    0
+   ],
+   "rot": [
+    0,
+    0,
+    360
+   ],
+   "label": "4.7k"
+  },
+  {
+   "id": "r2",
+   "type": "resistor",
+   "pos": [
+    -20.32,
+    -22.86,
+    0
+   ],
+   "rot": [
+    0,
+    0,
+    360
+   ],
+   "label": "8.2k"
+  },
+  {
+   "id": "c1",
+   "type": "kc-c-disc-d5-0mm-w2-5mm",
+   "pos": [
+    -12.7,
+    -8.89,
+    0
+   ],
+   "rot": [
+    0,
+    0,
+    360
+   ],
+   "label": "100nF",
+   "part_source": "library"
+  },
+  {
+   "id": "r_bz",
+   "type": "resistor",
+   "pos": [
+    -55.88,
+    16.51,
+    0
+   ],
+   "rot": [
+    0,
+    0,
+    360
+   ],
+   "label": "220Ω"
+  },
+  {
+   "id": "bz1",
+   "type": "kc-12x9-5rm7-6",
+   "pos": [
+    -67.31,
+    -2.54,
+    0
+   ],
+   "rot": [
+    0,
+    0,
+    360
+   ],
+   "label": "12mm buzzer",
+   "part_source": "library"
+  },
+  {
+   "id": "r_led",
+   "type": "resistor",
+   "pos": [
+    -22.86,
+    15.24,
+    0
+   ],
+   "rot": [
+    0,
+    0,
+    360
+   ],
+   "label": "330Ω"
+  },
+  {
+   "id": "d1",
+   "type": "kc-led-d8-0mm",
+   "pos": [
+    -38.1,
+    27.94,
+    0
+   ],
+   "rot": [
+    0,
+    0,
+    360
+   ],
+   "label": "LED orange",
+   "part_source": "library"
+  }
+ ],
+ "nets": [
+  {
+   "name": "gnd",
+   "color": "black",
+   "pins": [
+    [
+     "bat1",
+     "-"
+    ],
+    [
+     "chg1",
+     "GND"
+    ],
+    [
+     "r_pd",
+     "Pin 1"
+    ],
+    [
+     "c1",
+     "2"
+    ],
+    [
+     "u1",
+     "Ground"
+    ],
+    [
+     "bz1",
+     "-"
+    ],
+    [
+     "d1",
+     "K"
+    ]
+   ]
+  },
+  {
+   "name": "vbat_raw",
+   "color": "red",
+   "insulated": true,
+   "pins": [
+    [
+     "bat1",
+     "+"
+    ],
+    [
+     "fuse_cell",
+     "1"
+    ]
+   ]
+  },
+  {
+   "name": "vbat_fused",
+   "color": "red",
+   "insulated": true,
+   "pins": [
+    [
+     "fuse_cell",
+     "2"
+    ],
+    [
+     "chg1",
+     "BAT"
+    ]
+   ]
+  },
+  {
+   "name": "v5_boost",
+   "color": "red",
+   "insulated": true,
+   "pins": [
+    [
+     "chg1",
+     "5V"
+    ],
+    [
+     "ptc1",
+     "1"
+    ]
+   ]
+  },
+  {
+   "name": "v5_in",
+   "color": "red",
+   "pins": [
+    [
+     "ptc1",
+     "2"
+    ],
+    [
+     "sw_pwr",
+     "2"
+    ]
+   ]
+  },
+  {
+   "name": "n_key",
+   "color": "orange",
+   "pins": [
+    [
+     "key1",
+     "2"
+    ],
+    [
+     "u1",
+     "Reset"
+    ],
+    [
+     "r_pd",
+     "Pin 0"
+    ],
+    [
+     "r_led",
+     "Pin 0"
+    ]
+   ]
+  },
+  {
+   "name": "n_dis",
+   "color": "green",
+   "pins": [
+    [
+     "r1",
+     "Pin 1"
+    ],
+    [
+     "r2",
+     "Pin 0"
+    ],
+    [
+     "u1",
+     "Discharge"
+    ]
+   ]
+  },
+  {
+   "name": "n_trig",
+   "color": "green",
+   "pins": [
+    [
+     "r2",
+     "Pin 1"
+    ],
+    [
+     "c1",
+     "1"
+    ],
+    [
+     "u1",
+     "Threshold"
+    ],
+    [
+     "u1",
+     "Trigger"
+    ]
+   ]
+  },
+  {
+   "name": "n_out",
+   "color": "blue",
+   "pins": [
+    [
+     "u1",
+     "Output"
+    ],
+    [
+     "r_bz",
+     "Pin 0"
+    ]
+   ]
+  },
+  {
+   "name": "n_bz",
+   "color": "blue",
+   "pins": [
+    [
+     "r_bz",
+     "Pin 1"
+    ],
+    [
+     "bz1",
+     "+"
+    ]
+   ]
+  },
+  {
+   "name": "n_lamp",
+   "color": "orange",
+   "pins": [
+    [
+     "r_led",
+     "Pin 1"
+    ],
+    [
+     "d1",
+     "A"
+    ]
+   ]
+  },
+  {
+   "name": "v5",
+   "color": "red",
+   "pins": [
+    [
+     "sw_pwr",
+     "1"
+    ],
+    [
+     "key1",
+     "1"
+    ],
+    [
+     "r1",
+     "Pin 0"
+    ],
+    [
+     "u1",
+     "Vcc Supply Voltage"
+    ]
+   ]
+  }
+ ],
+ "power": {
+  "supply": "18650-protected-5v",
+  "voltage_v": 5,
+  "supply_limited": true,
+  "supply_limit_note": "Protected 18650 battery supply (holder, fast fuse, PowerBoost 1000C, and resettable fuse): sleeve the three wires before the output fuse, check for shorts first, and fit the cell last.",
+  "net_voltages": {
+   "gnd": 0,
+   "vbat_raw": 3.7,
+   "vbat_fused": 3.7,
+   "v5_boost": 5.2,
+   "v5_in": 5,
+   "v5": 5
+  },
+  "known_draw_ma": 31.09,
+  "unknown_draw_parts": []
+ },
+ "description": "Tap the springy brass wire key to send dots and dashes in tone and amber light.",
+ "config": {
+  "placed": true,
+  "style": "minimal"
+ },
+ "library": {
+  "format": "wire-studio-library-v1",
+  "note": "Parts marked part_source: \"library\" come from the built-in parts library.",
+  "parts": [
+   "af-2465-powerboost-1000c",
+   "cell18650-tabs",
+   "kc-12x9-5rm7-6",
+   "kc-c-disc-d5-0mm-w2-5mm",
+   "kc-fuseholder-tr5-littel",
+   "kc-led-d8-0mm",
+   "kc-phoenix-mkds-1-5-2-5",
+   "kc-ptc-0zre0025ff",
+   "sf-sw-slide-spdt"
+  ]
+ }
+}

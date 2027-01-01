@@ -1,0 +1,390 @@
+{
+  "title": "Oil Rig and Pumpjack (88 mm)",
+  "defaults": {
+    "wire_dia_mm": 1,
+    "lead_len_mm": 5
+  },
+  "config": {
+    "placed": true,
+    "style": "minimal"
+  },
+  "library": {
+    "format": "wire-studio-library-v1",
+    "note": "Uses verified real-STEP parts from public/lib/index.json.",
+    "parts": [
+      "cell18650-tabs",
+      "kc-fuseholder-tr5-littel",
+      "kc-r-axial-din0414-l11-9",
+      "n20-gearmotor",
+      "pwm-speed-board-1803bk",
+      "sf-sw-slide-spdt"
+    ]
+  },
+  "parts": [
+    {
+      "id": "m1",
+      "type": "n20-gearmotor",
+      "pos": [
+        36,
+        46,
+        22
+      ],
+      "rot": [
+        90,
+        0,
+        0
+      ],
+      "label": "Pololu #4790 380:1 LP 6V N20 gearmotor",
+      "part_source": "library"
+    },
+    {
+      "id": "bat1",
+      "type": "cell18650-tabs",
+      "pos": [
+        -57.5,
+        -55.3,
+        -2.85
+      ],
+      "rot": [
+        0,
+        0,
+        360
+      ],
+      "label": "18650 cell with factory solder tabs (3.7 V, 2500 mAh, 43.8-46 g)",
+      "part_source": "library"
+    },
+    {
+      "id": "fuse_cell",
+      "type": "kc-fuseholder-tr5-littel",
+      "pos": [
+        -11.5,
+        -43.3,
+        -2
+      ],
+      "rot": [
+        0,
+        0,
+        360
+      ],
+      "label": "Fast 500 mA TR5 fuse at + tab",
+      "part_source": "library"
+    },
+    {
+      "id": "sw_pwr",
+      "type": "sf-sw-slide-spdt",
+      "pos": [
+        -11.5,
+        -65.3,
+        0
+      ],
+      "rot": [
+        0,
+        0,
+        90
+      ],
+      "label": "Power slide switch",
+      "part_source": "library"
+    },
+    {
+      "id": "spd1",
+      "type": "pwm-speed-board-1803bk",
+      "pos": [
+        14.5,
+        -55.3,
+        -7.5
+      ],
+      "rot": [
+        0,
+        0,
+        -90
+      ],
+      "label": "Stroke speed knob",
+      "part_source": "library"
+    },
+    {
+      "id": "r_lim",
+      "type": "kc-r-axial-din0414-l11-9",
+      "pos": [
+        46.5,
+        -47.3,
+        0
+      ],
+      "rot": [
+        0,
+        0,
+        360
+      ],
+      "label": "10 ohm 2W N20 motor current limit",
+      "part_source": "library"
+    },
+    {
+      "id": "led_beacon",
+      "type": "led",
+      "pos": [
+        -57,
+        -6.8,
+        90
+      ],
+      "rot": [
+        0,
+        0,
+        360
+      ],
+      "label": "LED red"
+    },
+    {
+      "id": "led_mid",
+      "type": "led",
+      "pos": [
+        -42,
+        -10.3,
+        48
+      ],
+      "rot": [
+        0,
+        0,
+        360
+      ],
+      "label": "LED yellow"
+    },
+    {
+      "id": "led_low",
+      "type": "led",
+      "pos": [
+        -64.5,
+        -13.3,
+        18
+      ],
+      "rot": [
+        0,
+        0,
+        360
+      ],
+      "label": "LED orange"
+    },
+    {
+      "id": "r_low",
+      "type": "resistor",
+      "pos": [
+        -63,
+        -25.3,
+        0
+      ],
+      "rot": [
+        0,
+        0,
+        90
+      ],
+      "label": "150 ohm base tower"
+    },
+    {
+      "id": "r_beacon",
+      "type": "resistor",
+      "pos": [
+        -47,
+        -25.3,
+        0
+      ],
+      "rot": [
+        0,
+        0,
+        90
+      ],
+      "label": "150 ohm top beacon"
+    },
+    {
+      "id": "r_mid",
+      "type": "resistor",
+      "pos": [
+        -31,
+        -25.3,
+        0
+      ],
+      "rot": [
+        0,
+        0,
+        90
+      ],
+      "label": "150 ohm mid tower"
+    }
+  ],
+  "nets": [
+    {
+      "name": "vbat_raw",
+      "insulated": true,
+      "pins": [
+        [
+          "bat1",
+          "+"
+        ],
+        [
+          "fuse_cell",
+          "1"
+        ]
+      ]
+    },
+    {
+      "name": "vbat_fused",
+      "insulated": true,
+      "pins": [
+        [
+          "fuse_cell",
+          "2"
+        ],
+        [
+          "sw_pwr",
+          "1"
+        ]
+      ]
+    },
+    {
+      "name": "vbus_in",
+      "insulated": true,
+      "pins": [
+        [
+          "sw_pwr",
+          "2"
+        ],
+        [
+          "spd1",
+          "Power+"
+        ],
+        [
+          "r_beacon",
+          "Pin 0"
+        ],
+        [
+          "r_mid",
+          "Pin 0"
+        ],
+        [
+          "r_low",
+          "Pin 0"
+        ]
+      ]
+    },
+    {
+      "name": "v_spd_out",
+      "insulated": true,
+      "pins": [
+        [
+          "spd1",
+          "Motor+"
+        ],
+        [
+          "r_lim",
+          "1"
+        ]
+      ]
+    },
+    {
+      "name": "v_motor",
+      "insulated": true,
+      "pins": [
+        [
+          "r_lim",
+          "2"
+        ],
+        [
+          "m1",
+          "tab_a"
+        ]
+      ]
+    },
+    {
+      "name": "m_drain",
+      "insulated": true,
+      "pins": [
+        [
+          "spd1",
+          "Motor-"
+        ],
+        [
+          "m1",
+          "tab_b"
+        ]
+      ]
+    },
+    {
+      "name": "gnd",
+      "pins": [
+        [
+          "bat1",
+          "-"
+        ],
+        [
+          "spd1",
+          "Power-"
+        ],
+        [
+          "led_beacon",
+          "cathode"
+        ],
+        [
+          "led_mid",
+          "cathode"
+        ],
+        [
+          "led_low",
+          "cathode"
+        ]
+      ]
+    },
+    {
+      "name": "n_beacon",
+      "pins": [
+        [
+          "r_beacon",
+          "Pin 1"
+        ],
+        [
+          "led_beacon",
+          "anode"
+        ]
+      ]
+    },
+    {
+      "name": "n_mid",
+      "pins": [
+        [
+          "r_mid",
+          "Pin 1"
+        ],
+        [
+          "led_mid",
+          "anode"
+        ]
+      ]
+    },
+    {
+      "name": "n_low",
+      "pins": [
+        [
+          "r_low",
+          "Pin 1"
+        ],
+        [
+          "led_low",
+          "anode"
+        ]
+      ]
+    }
+  ],
+  "kinetic": {
+    "kind": "oil-rig",
+    "motorPartId": "m1",
+    "towerHeightMm": 88,
+    "strokeLengthMm": 22,
+    "strokesPerMinuteTarget": 24,
+    "controlMode": "speed-board",
+    "powerSource": "cell-18650",
+    "beaconLedPartId": "led_beacon",
+    "towerLedPartIds": [
+      "led_mid",
+      "led_low"
+    ],
+    "groundNetName": "gnd",
+    "switchPartId": "sw_pwr",
+    "speedKnobPartId": "spd1"
+  }
+}

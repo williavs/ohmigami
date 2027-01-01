@@ -1,0 +1,148 @@
+{
+ "title": "555square",
+ "units": "mm",
+ "defaults": {
+  "lead_len_mm": 5,
+  "wire_dia_mm": 0.5,
+  "bend_radius_mm": 2.0
+ },
+ "base": {
+  "plane": "XY",
+  "z_offset": 0
+ },
+ "parts": [
+  {
+   "id": "e1",
+   "type": "ecap",
+   "pos": [
+    -9.52,
+    -11.9,
+    0.0
+   ],
+   "rot": [
+    0,
+    0,
+    0
+   ],
+   "label": "3e-7"
+  },
+  {
+   "id": "r1",
+   "type": "resistor",
+   "pos": [
+    -11.17,
+    -2.04,
+    0.0
+   ],
+   "rot": [
+    0,
+    0,
+    0
+   ],
+   "label": "1000000"
+  },
+  {
+   "id": "u1",
+   "type": "ne555",
+   "pos": [
+    -2.99,
+    3.71,
+    0.0
+   ],
+   "rot": [
+    0,
+    0,
+    0
+   ]
+  },
+  {
+   "id": "r2",
+   "type": "resistor",
+   "pos": [
+    9.6,
+    7.68,
+    0.0
+   ],
+   "rot": [
+    0,
+    0,
+    0
+   ],
+   "label": "10000"
+  }
+ ],
+ "nets": [
+  {
+   "name": "gnd",
+   "color": "black",
+   "pins": [
+    [
+     "e1",
+     "-"
+    ],
+    [
+     "u1",
+     "Ground"
+    ]
+   ]
+  },
+  {
+   "name": "n1",
+   "color": "green",
+   "pins": [
+    [
+     "e1",
+     "+"
+    ],
+    [
+     "r1",
+     "Pin 0"
+    ],
+    [
+     "r2",
+     "Pin 1"
+    ],
+    [
+     "u1",
+     "Threshold"
+    ],
+    [
+     "u1",
+     "Trigger"
+    ]
+   ]
+  },
+  {
+   "name": "n2",
+   "color": "green",
+   "pins": [
+    [
+     "r2",
+     "Pin 0"
+    ],
+    [
+     "u1",
+     "Output"
+    ]
+   ]
+  },
+  {
+   "name": "v10",
+   "color": "red",
+   "pins": [
+    [
+     "r1",
+     "Pin 1"
+    ],
+    [
+     "u1",
+     "Reset"
+    ],
+    [
+     "u1",
+     "Vcc Supply Voltage"
+    ]
+   ]
+  }
+ ]
+}

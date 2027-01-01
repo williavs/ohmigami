@@ -1,0 +1,368 @@
+{
+ "title": "Brass lantern",
+ "units": "mm",
+ "defaults": {
+  "lead_len_mm": 5,
+  "wire_dia_mm": 1,
+  "bend_radius_mm": 2
+ },
+ "base": {
+  "plane": "XY",
+  "z_offset": 0
+ },
+ "parts": [
+  {
+   "id": "bat1",
+   "type": "cell18650-tabs",
+   "pos": [
+    27.94,
+    -22.86,
+    0
+   ],
+   "rot": [
+    0,
+    0,
+    360
+   ],
+   "label": "18650 tabbed cell",
+   "part_source": "library"
+  },
+  {
+   "id": "fuse_cell",
+   "type": "kc-fuseholder-tr5-littel",
+   "pos": [
+    29.21,
+    0,
+    -8.2
+   ],
+   "rot": [
+    0,
+    0,
+    360
+   ],
+   "label": "Fast TR5 cell fuse",
+   "part_source": "library"
+  },
+  {
+   "id": "chg1",
+   "type": "af-2465-powerboost-1000c",
+   "pos": [
+    27.21,
+    21.59,
+    0
+   ],
+   "rot": [
+    0,
+    0,
+    360
+   ],
+   "label": "PowerBoost 1000C",
+   "part_source": "library"
+  },
+  {
+   "id": "ptc1",
+   "type": "kc-ptc-0zre0025ff",
+   "pos": [
+    82.55,
+    7.62,
+    -9.2
+   ],
+   "rot": [
+    0,
+    0,
+    360
+   ],
+   "label": "250mA PTC polyfuse",
+   "part_source": "library"
+  },
+  {
+   "id": "sw_pwr",
+   "type": "sf-sw-slide-spdt",
+   "pos": [
+    83.82000000000001,
+    -5.08,
+    0
+   ],
+   "rot": [
+    0,
+    0,
+    360
+   ],
+   "label": "On/off switch",
+   "part_source": "library"
+  },
+  {
+   "id": "r1",
+   "type": "resistor",
+   "pos": [
+    -43.18,
+    0,
+    0
+   ],
+   "rot": [
+    0,
+    0,
+    360
+   ],
+   "label": "330Ω"
+  },
+  {
+   "id": "d1",
+   "type": "led",
+   "pos": [
+    -30.48,
+    -13.97,
+    0
+   ],
+   "rot": [
+    0,
+    0,
+    360
+   ],
+   "label": "LED yellow"
+  },
+  {
+   "id": "r2",
+   "type": "resistor",
+   "pos": [
+    -44.45,
+    17.78,
+    0
+   ],
+   "rot": [
+    0,
+    0,
+    360
+   ],
+   "label": "330Ω"
+  },
+  {
+   "id": "d2",
+   "type": "led",
+   "pos": [
+    -60.96,
+    3.81,
+    0
+   ],
+   "rot": [
+    0,
+    0,
+    360
+   ],
+   "label": "LED orange"
+  },
+  {
+   "id": "r3",
+   "type": "resistor",
+   "pos": [
+    -26.67,
+    7.62,
+    0
+   ],
+   "rot": [
+    0,
+    0,
+    360
+   ],
+   "label": "220Ω"
+  },
+  {
+   "id": "d3",
+   "type": "led",
+   "pos": [
+    -52.07,
+    -16.51,
+    0
+   ],
+   "rot": [
+    0,
+    0,
+    360
+   ],
+   "label": "LED white"
+  }
+ ],
+ "nets": [
+  {
+   "name": "gnd",
+   "color": "black",
+   "pins": [
+    [
+     "bat1",
+     "-"
+    ],
+    [
+     "chg1",
+     "GND"
+    ],
+    [
+     "d1",
+     "cathode"
+    ],
+    [
+     "d2",
+     "cathode"
+    ],
+    [
+     "d3",
+     "cathode"
+    ]
+   ]
+  },
+  {
+   "name": "vbat_raw",
+   "color": "red",
+   "insulated": true,
+   "pins": [
+    [
+     "bat1",
+     "+"
+    ],
+    [
+     "fuse_cell",
+     "1"
+    ]
+   ]
+  },
+  {
+   "name": "vbat_fused",
+   "color": "red",
+   "insulated": true,
+   "pins": [
+    [
+     "fuse_cell",
+     "2"
+    ],
+    [
+     "chg1",
+     "BAT"
+    ]
+   ]
+  },
+  {
+   "name": "v5_boost",
+   "color": "red",
+   "insulated": true,
+   "pins": [
+    [
+     "chg1",
+     "5V"
+    ],
+    [
+     "ptc1",
+     "1"
+    ]
+   ]
+  },
+  {
+   "name": "v5_in",
+   "color": "red",
+   "pins": [
+    [
+     "ptc1",
+     "2"
+    ],
+    [
+     "sw_pwr",
+     "2"
+    ]
+   ]
+  },
+  {
+   "name": "n1",
+   "color": "yellow",
+   "pins": [
+    [
+     "d1",
+     "anode"
+    ],
+    [
+     "r1",
+     "Pin 1"
+    ]
+   ]
+  },
+  {
+   "name": "n2",
+   "color": "orange",
+   "pins": [
+    [
+     "d2",
+     "anode"
+    ],
+    [
+     "r2",
+     "Pin 1"
+    ]
+   ]
+  },
+  {
+   "name": "n3",
+   "color": "orange",
+   "pins": [
+    [
+     "d3",
+     "anode"
+    ],
+    [
+     "r3",
+     "Pin 1"
+    ]
+   ]
+  },
+  {
+   "name": "v5",
+   "color": "red",
+   "pins": [
+    [
+     "sw_pwr",
+     "1"
+    ],
+    [
+     "r1",
+     "Pin 0"
+    ],
+    [
+     "r2",
+     "Pin 0"
+    ],
+    [
+     "r3",
+     "Pin 0"
+    ]
+   ]
+  }
+ ],
+ "power": {
+  "supply": "18650-protected-5v",
+  "voltage_v": 5,
+  "supply_limited": true,
+  "supply_limit_note": "Protected 18650 battery supply (holder, fast fuse, PowerBoost 1000C, and resettable fuse): sleeve the three wires before the output fuse, check for shorts first, and fit the cell last.",
+  "net_voltages": {
+   "gnd": 0,
+   "vbat_raw": 3.7,
+   "vbat_fused": 3.7,
+   "v5_boost": 5.2,
+   "v5_in": 5,
+   "v5": 5
+  },
+  "known_draw_ma": 26.97,
+  "unknown_draw_parts": []
+ },
+ "description": "Flip the switch for a portable warm three-lamp brass lantern on one 18650 cell.",
+ "config": {
+  "placed": true,
+  "style": "minimal"
+ },
+ "library": {
+  "format": "wire-studio-library-v1",
+  "note": "Parts marked part_source: \"library\" come from the built-in parts library.",
+  "parts": [
+   "af-2465-powerboost-1000c",
+   "cell18650-tabs",
+   "kc-fuseholder-tr5-littel",
+   "kc-ptc-0zre0025ff",
+   "sf-sw-slide-spdt"
+  ]
+ }
+}

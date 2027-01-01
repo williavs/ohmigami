@@ -1,0 +1,295 @@
+{
+  "title": "ESP32-C3 SuperMini pocket sculpture (18650 + charger + 2.8in TFT + KY-040)",
+  "units": "mm",
+  "defaults": {
+    "lead_len_mm": 5,
+    "wire_dia_mm": 0.5,
+    "bend_radius_mm": 2.0
+  },
+  "base": {
+    "plane": "XY",
+    "z_offset": 0
+  },
+  "parts": [
+    {
+      "id": "bat1",
+      "type": "cell18650",
+      "pos": [
+        -33.6,
+        -8.8,
+        0.0
+      ],
+      "rot": [
+        0,
+        0,
+        0
+      ],
+      "label": "18650"
+    },
+    {
+      "id": "chg1",
+      "type": "charger",
+      "pos": [
+        -32.0,
+        10.4,
+        0.0
+      ],
+      "rot": [
+        0,
+        0,
+        0
+      ],
+      "label": "LiPo charger/boost"
+    },
+    {
+      "id": "esp1",
+      "type": "esp32c3supermini",
+      "pos": [
+        -3.2,
+        7.2,
+        0.0
+      ],
+      "rot": [
+        0,
+        0,
+        0
+      ],
+      "label": "ESP32-C3 SuperMini"
+    },
+    {
+      "id": "lcd1",
+      "type": "tft28",
+      "pos": [
+        33.6,
+        12.0,
+        0.0
+      ],
+      "rot": [
+        0,
+        0,
+        0
+      ],
+      "label": "2.8in ILI9341"
+    },
+    {
+      "id": "enc1",
+      "type": "ky040",
+      "pos": [
+        0.0,
+        -12.0,
+        0.0
+      ],
+      "rot": [
+        0,
+        0,
+        0
+      ],
+      "label": "KY-040"
+    }
+  ],
+  "nets": [
+    {
+      "name": "3v3",
+      "color": "red",
+      "pins": [
+        [
+          "enc1",
+          "+"
+        ],
+        [
+          "esp1",
+          "3V3"
+        ],
+        [
+          "lcd1",
+          "LITE"
+        ],
+        [
+          "lcd1",
+          "VIN"
+        ]
+      ]
+    },
+    {
+      "name": "gnd",
+      "color": "black",
+      "pins": [
+        [
+          "bat1",
+          "-"
+        ],
+        [
+          "chg1",
+          "GND"
+        ],
+        [
+          "enc1",
+          "GND"
+        ],
+        [
+          "esp1",
+          "GND"
+        ],
+        [
+          "lcd1",
+          "GND"
+        ]
+      ]
+    },
+    {
+      "name": "n1",
+      "color": "red",
+      "pins": [
+        [
+          "bat1",
+          "+"
+        ],
+        [
+          "chg1",
+          "BAT"
+        ]
+      ]
+    },
+    {
+      "name": "n10",
+      "color": "orange",
+      "pins": [
+        [
+          "enc1",
+          "SW"
+        ],
+        [
+          "esp1",
+          "GP2"
+        ]
+      ]
+    },
+    {
+      "name": "n2",
+      "color": "green",
+      "pins": [
+        [
+          "esp1",
+          "GP4"
+        ],
+        [
+          "lcd1",
+          "SCK"
+        ]
+      ]
+    },
+    {
+      "name": "n3",
+      "color": "blue",
+      "pins": [
+        [
+          "esp1",
+          "GP6"
+        ],
+        [
+          "lcd1",
+          "MOSI"
+        ]
+      ]
+    },
+    {
+      "name": "n4",
+      "color": "yellow",
+      "pins": [
+        [
+          "esp1",
+          "GP5"
+        ],
+        [
+          "lcd1",
+          "MISO"
+        ]
+      ]
+    },
+    {
+      "name": "n5",
+      "color": "orange",
+      "pins": [
+        [
+          "esp1",
+          "GP7"
+        ],
+        [
+          "lcd1",
+          "CS"
+        ]
+      ]
+    },
+    {
+      "name": "n6",
+      "color": "violet",
+      "pins": [
+        [
+          "esp1",
+          "GP10"
+        ],
+        [
+          "lcd1",
+          "DC"
+        ]
+      ]
+    },
+    {
+      "name": "n7",
+      "color": "brown",
+      "pins": [
+        [
+          "esp1",
+          "GP1"
+        ],
+        [
+          "lcd1",
+          "RST"
+        ]
+      ]
+    },
+    {
+      "name": "n8",
+      "color": "green",
+      "pins": [
+        [
+          "enc1",
+          "CLK"
+        ],
+        [
+          "esp1",
+          "GP0"
+        ]
+      ]
+    },
+    {
+      "name": "n9",
+      "color": "blue",
+      "pins": [
+        [
+          "enc1",
+          "DT"
+        ],
+        [
+          "esp1",
+          "GP3"
+        ]
+      ]
+    },
+    {
+      "name": "v5",
+      "color": "red",
+      "pins": [
+        [
+          "chg1",
+          "5V"
+        ],
+        [
+          "esp1",
+          "5V"
+        ]
+      ]
+    }
+  ],
+  "config": {}
+}

@@ -1,0 +1,749 @@
+{
+  "title": "Rocket Launch Pad (120 mm, static display — does not fly)",
+  "defaults": {
+    "wire_dia_mm": 1,
+    "lead_len_mm": 5
+  },
+  "config": {
+    "placed": true,
+    "style": "minimal"
+  },
+  "library": {
+    "format": "wire-studio-library-v1",
+    "note": "Uses verified real-STEP parts from public/lib/index.json.",
+    "parts": [
+      "af-1143-micro-servo",
+      "af-2465-powerboost-1000c",
+      "cell18650-tabs",
+      "kc-1x03-p2-54mm-vertical",
+      "kc-fuseholder-tr5-littel",
+      "kc-ptc-0zre0055ff",
+      "kc-r-axial-din0414-l11-9",
+      "kc-sw-push-6mm",
+      "sf-sw-slide-spdt"
+    ]
+  },
+  "parts": [
+    {
+      "id": "s1",
+      "type": "af-1143-micro-servo",
+      "pos": [
+        -9,
+        -4,
+        2
+      ],
+      "rot": [
+        0,
+        0,
+        0
+      ],
+      "label": "Adafruit 1143 micro servo (4.8-6.0 V)",
+      "part_source": "library"
+    },
+    {
+      "id": "bat1",
+      "type": "cell18650-tabs",
+      "pos": [
+        -46,
+        -134,
+        -2.85
+      ],
+      "rot": [
+        0,
+        0,
+        360
+      ],
+      "label": "18650 cell with factory solder tabs (3.7 V, 2500 mAh, 43.8-46 g)",
+      "part_source": "library"
+    },
+    {
+      "id": "fuse_cell",
+      "type": "kc-fuseholder-tr5-littel",
+      "pos": [
+        -82,
+        -102,
+        -4
+      ],
+      "rot": [
+        0,
+        0,
+        360
+      ],
+      "label": "Fast 500 mA TR5 fuse at + tab",
+      "part_source": "library"
+    },
+    {
+      "id": "chg1",
+      "type": "af-2465-powerboost-1000c",
+      "pos": [
+        -68,
+        -74,
+        -4
+      ],
+      "rot": [
+        0,
+        0,
+        360
+      ],
+      "label": "PowerBoost 1000C (boosts 3.7 V cell to 5.2 V for 4.8-6.0 V servo)",
+      "part_source": "library"
+    },
+    {
+      "id": "ptc_pwr",
+      "type": "kc-ptc-0zre0055ff",
+      "pos": [
+        -56,
+        -98,
+        -4
+      ],
+      "rot": [
+        0,
+        0,
+        360
+      ],
+      "label": "550 mA PTC polyfuse",
+      "part_source": "library"
+    },
+    {
+      "id": "sw_pwr",
+      "type": "sf-sw-slide-spdt",
+      "pos": [
+        -40,
+        -98,
+        -2
+      ],
+      "rot": [
+        0,
+        0,
+        90
+      ],
+      "label": "Power slide switch",
+      "part_source": "library"
+    },
+    {
+      "id": "r_lim",
+      "type": "kc-r-axial-din0414-l11-9",
+      "pos": [
+        -36,
+        -74,
+        8
+      ],
+      "rot": [
+        0,
+        0,
+        360
+      ],
+      "label": "1.2 ohm 2W servo limit (hot on stall)",
+      "part_source": "library"
+    },
+    {
+      "id": "u1",
+      "type": "pico",
+      "pos": [
+        0,
+        -74,
+        0
+      ],
+      "rot": [
+        0,
+        0,
+        90
+      ],
+      "label": "Raspberry Pi Pico (VSYS 1.8-5.5 V)"
+    },
+    {
+      "id": "r_sig",
+      "type": "resistor",
+      "pos": [
+        -12,
+        -48,
+        2
+      ],
+      "rot": [
+        0,
+        0,
+        90
+      ],
+      "label": "330 ohm servo PWM"
+    },
+    {
+      "id": "j_servo",
+      "type": "kc-1x03-p2-54mm-vertical",
+      "pos": [
+        -12,
+        -28,
+        0
+      ],
+      "rot": [
+        0,
+        0,
+        360
+      ],
+      "label": "Servo 3-pin header",
+      "part_source": "library"
+    },
+    {
+      "id": "btn_start",
+      "type": "kc-sw-push-6mm",
+      "pos": [
+        -18,
+        -94,
+        0
+      ],
+      "rot": [
+        0,
+        0,
+        360
+      ],
+      "label": "Launch start button",
+      "part_source": "library"
+    },
+    {
+      "id": "r_cd1",
+      "type": "resistor",
+      "pos": [
+        2,
+        -94,
+        2
+      ],
+      "rot": [
+        0,
+        0,
+        90
+      ],
+      "label": "220 ohm T-3 red"
+    },
+    {
+      "id": "led_cd1",
+      "type": "led",
+      "pos": [
+        2,
+        -108,
+        0
+      ],
+      "rot": [
+        0,
+        0,
+        360
+      ],
+      "label": "LED red countdown T-3"
+    },
+    {
+      "id": "r_cd2",
+      "type": "resistor",
+      "pos": [
+        14,
+        -94,
+        2
+      ],
+      "rot": [
+        0,
+        0,
+        90
+      ],
+      "label": "220 ohm T-2 yellow"
+    },
+    {
+      "id": "led_cd2",
+      "type": "led",
+      "pos": [
+        16,
+        -108,
+        0
+      ],
+      "rot": [
+        0,
+        0,
+        360
+      ],
+      "label": "LED yellow countdown T-2"
+    },
+    {
+      "id": "r_cd3",
+      "type": "resistor",
+      "pos": [
+        26,
+        -94,
+        2
+      ],
+      "rot": [
+        0,
+        0,
+        90
+      ],
+      "label": "220 ohm T-1 green"
+    },
+    {
+      "id": "led_cd3",
+      "type": "led",
+      "pos": [
+        30,
+        -108,
+        0
+      ],
+      "rot": [
+        0,
+        0,
+        360
+      ],
+      "label": "LED green countdown T-1"
+    },
+    {
+      "id": "r_eng1",
+      "type": "resistor",
+      "pos": [
+        12,
+        -48,
+        2
+      ],
+      "rot": [
+        0,
+        0,
+        90
+      ],
+      "label": "220 ohm engine orange"
+    },
+    {
+      "id": "led_eng1",
+      "type": "led",
+      "pos": [
+        27,
+        10,
+        0
+      ],
+      "rot": [
+        0,
+        0,
+        360
+      ],
+      "label": "LED orange engine plume"
+    },
+    {
+      "id": "r_eng2",
+      "type": "resistor",
+      "pos": [
+        24,
+        -48,
+        2
+      ],
+      "rot": [
+        0,
+        0,
+        90
+      ],
+      "label": "220 ohm engine yellow"
+    },
+    {
+      "id": "led_eng2",
+      "type": "led",
+      "pos": [
+        36,
+        4.5,
+        0
+      ],
+      "rot": [
+        0,
+        0,
+        360
+      ],
+      "label": "LED yellow engine plume"
+    },
+    {
+      "id": "r_eng3",
+      "type": "resistor",
+      "pos": [
+        36,
+        -48,
+        2
+      ],
+      "rot": [
+        0,
+        0,
+        90
+      ],
+      "label": "220 ohm engine red"
+    },
+    {
+      "id": "led_eng3",
+      "type": "led",
+      "pos": [
+        45,
+        10,
+        0
+      ],
+      "rot": [
+        0,
+        0,
+        360
+      ],
+      "label": "LED red engine core"
+    }
+  ],
+  "nets": [
+    {
+      "name": "vbat_raw",
+      "insulated": true,
+      "pins": [
+        [
+          "bat1",
+          "+"
+        ],
+        [
+          "fuse_cell",
+          "1"
+        ]
+      ]
+    },
+    {
+      "name": "vbat_fused",
+      "insulated": true,
+      "pins": [
+        [
+          "fuse_cell",
+          "2"
+        ],
+        [
+          "chg1",
+          "BAT"
+        ]
+      ]
+    },
+    {
+      "name": "v5_boost",
+      "insulated": true,
+      "pins": [
+        [
+          "chg1",
+          "5V"
+        ],
+        [
+          "ptc_pwr",
+          "1"
+        ]
+      ]
+    },
+    {
+      "name": "v5_ptc",
+      "insulated": true,
+      "pins": [
+        [
+          "ptc_pwr",
+          "2"
+        ],
+        [
+          "sw_pwr",
+          "1"
+        ]
+      ]
+    },
+    {
+      "name": "vbus_in",
+      "insulated": true,
+      "pins": [
+        [
+          "sw_pwr",
+          "2"
+        ],
+        [
+          "r_lim",
+          "1"
+        ]
+      ]
+    },
+    {
+      "name": "v5_lim",
+      "insulated": true,
+      "pins": [
+        [
+          "r_lim",
+          "2"
+        ],
+        [
+          "u1",
+          "VSYS"
+        ],
+        [
+          "j_servo",
+          "2"
+        ]
+      ]
+    },
+    {
+      "name": "pwm_raw",
+      "pins": [
+        [
+          "u1",
+          "GP26"
+        ],
+        [
+          "r_sig",
+          "Pin 0"
+        ]
+      ]
+    },
+    {
+      "name": "servo_pwm",
+      "pins": [
+        [
+          "r_sig",
+          "Pin 1"
+        ],
+        [
+          "j_servo",
+          "3"
+        ]
+      ]
+    },
+    {
+      "name": "btn_sig",
+      "pins": [
+        [
+          "u1",
+          "GP2"
+        ],
+        [
+          "btn_start",
+          "1"
+        ]
+      ]
+    },
+    {
+      "name": "gp_cd1",
+      "pins": [
+        [
+          "u1",
+          "GP8"
+        ],
+        [
+          "r_cd1",
+          "Pin 0"
+        ]
+      ]
+    },
+    {
+      "name": "n_cd1",
+      "pins": [
+        [
+          "r_cd1",
+          "Pin 1"
+        ],
+        [
+          "led_cd1",
+          "anode"
+        ]
+      ]
+    },
+    {
+      "name": "gp_cd2",
+      "pins": [
+        [
+          "u1",
+          "GP11"
+        ],
+        [
+          "r_cd2",
+          "Pin 0"
+        ]
+      ]
+    },
+    {
+      "name": "n_cd2",
+      "pins": [
+        [
+          "r_cd2",
+          "Pin 1"
+        ],
+        [
+          "led_cd2",
+          "anode"
+        ]
+      ]
+    },
+    {
+      "name": "gp_cd3",
+      "pins": [
+        [
+          "u1",
+          "GP14"
+        ],
+        [
+          "r_cd3",
+          "Pin 0"
+        ]
+      ]
+    },
+    {
+      "name": "n_cd3",
+      "pins": [
+        [
+          "r_cd3",
+          "Pin 1"
+        ],
+        [
+          "led_cd3",
+          "anode"
+        ]
+      ]
+    },
+    {
+      "name": "gp_eng1",
+      "pins": [
+        [
+          "u1",
+          "GP21"
+        ],
+        [
+          "r_eng1",
+          "Pin 0"
+        ]
+      ]
+    },
+    {
+      "name": "n_eng1",
+      "pins": [
+        [
+          "r_eng1",
+          "Pin 1"
+        ],
+        [
+          "led_eng1",
+          "anode"
+        ]
+      ]
+    },
+    {
+      "name": "gp_eng2",
+      "pins": [
+        [
+          "u1",
+          "GP19"
+        ],
+        [
+          "r_eng2",
+          "Pin 0"
+        ]
+      ]
+    },
+    {
+      "name": "n_eng2",
+      "pins": [
+        [
+          "r_eng2",
+          "Pin 1"
+        ],
+        [
+          "led_eng2",
+          "anode"
+        ]
+      ]
+    },
+    {
+      "name": "gp_eng3",
+      "pins": [
+        [
+          "u1",
+          "GP17"
+        ],
+        [
+          "r_eng3",
+          "Pin 0"
+        ]
+      ]
+    },
+    {
+      "name": "n_eng3",
+      "pins": [
+        [
+          "r_eng3",
+          "Pin 1"
+        ],
+        [
+          "led_eng3",
+          "anode"
+        ]
+      ]
+    },
+    {
+      "name": "gnd",
+      "pins": [
+        [
+          "bat1",
+          "-"
+        ],
+        [
+          "chg1",
+          "GND"
+        ],
+        [
+          "u1",
+          "GND3"
+        ],
+        [
+          "u1",
+          "GND7"
+        ],
+        [
+          "j_servo",
+          "1"
+        ],
+        [
+          "btn_start",
+          "2"
+        ],
+        [
+          "led_cd1",
+          "cathode"
+        ],
+        [
+          "led_cd2",
+          "cathode"
+        ],
+        [
+          "led_cd3",
+          "cathode"
+        ],
+        [
+          "led_eng1",
+          "cathode"
+        ],
+        [
+          "led_eng2",
+          "cathode"
+        ],
+        [
+          "led_eng3",
+          "cathode"
+        ]
+      ]
+    }
+  ],
+  "kinetic": {
+    "kind": "rocket-pad",
+    "powerSource": "cell-18650",
+    "motorPartId": "s1",
+    "servoHeaderPartId": "j_servo",
+    "startButtonPartId": "btn_start",
+    "rocketHeightMm": 120,
+    "towerHeightMm": 136,
+    "swingAngleDeg": 55,
+    "countdownLedPartIds": [
+      "led_cd1",
+      "led_cd2",
+      "led_cd3"
+    ],
+    "engineLedPartIds": [
+      "led_eng1",
+      "led_eng2",
+      "led_eng3"
+    ],
+    "groundNetName": "gnd",
+    "rocketCenterXY": [
+      36,
+      14
+    ],
+    "towerCenterXY": [
+      -32,
+      14
+    ]
+  }
+}

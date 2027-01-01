@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="en" data-room="walnut">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Paper to Brass — Ohmigami</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Ccircle cx='8' cy='8' r='5' fill='none' stroke='%23dfa948' stroke-width='2.2'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="./fonts/fonts.css">
+<link rel="stylesheet" href="./src/draw/draw.css">
+</head>
+<body data-stage="first-sight" data-phone-card="paper">
+<main id="workspace">
+  <section id="paper-pane" aria-label="Drawing paper">
+    <canvas id="paper" aria-label="Drawing sheet. Drag a corner or draw with one pen."></canvas>
+
+    <div id="preview-picker" role="group" aria-label="Choose how it stands" hidden>
+      <button id="preview-flat" class="preview-card" type="button" data-raise="flat">
+        <canvas class="preview-canvas" width="120" height="86" aria-hidden="true"></canvas>
+        <span>Flat</span>
+      </button>
+      <button id="preview-double" class="preview-card" type="button" data-raise="double">
+        <canvas class="preview-canvas" width="120" height="86" aria-hidden="true"></canvas>
+        <span>Doubled</span>
+      </button>
+      <button id="preview-spin" class="preview-card" type="button" data-raise="spin">
+        <canvas class="preview-canvas" width="120" height="86" aria-hidden="true"></canvas>
+        <span>Spun</span>
+      </button>
+    </div>
+
+    <button id="phone-to-paper" class="thumb-switch" type="button" aria-label="Switch to drawing paper"><span>Paper</span></button>
+  </section>
+
+  <section id="view-pane" aria-label="3D brass view">
+    <canvas id="view" aria-label="3D brass sculpture. Tap a piece for handles or drag to move it."></canvas>
+
+    <div id="piece-handles" role="toolbar" aria-label="Piece handles" hidden>
+      <button id="handle-size" type="button" title="Drag to make fatter or thinner">Width 18 mm</button>
+      <button id="handle-turn" type="button" title="Turn 90 degrees">Turn</button>
+      <button id="handle-flat" type="button" title="Lay flat or stand upright">Lay flat</button>
+      <button id="handle-lift" class="drag-handle" type="button" title="Drag up or down">Lift 0 mm</button>
+    </div>
+
+    <div id="notice" role="status" aria-live="polite" hidden>
+      <span id="notice-text"></span>
+      <button id="notice-action" type="button" hidden>Undo</button>
+    </div>
+
+    <button id="phone-to-view" class="thumb-switch" type="button" aria-label="Switch to 3D brass view"><span>Brass</span></button>
+  </section>
+</main>
+
+<footer id="calm-bar">
+  <p id="prompt-text">Drag a corner of the drawing.</p>
+  <div id="calm-actions">
+    <button id="start-own" type="button">Start my own</button>
+    <button id="other-examples" type="button">Other examples</button>
+    <button id="add-light" type="button" aria-pressed="false" hidden>Add light</button>
+    <button id="make-turn" type="button" aria-pressed="false" hidden>Make it turn</button>
+    <button id="add-piece" type="button" hidden>Add another piece</button>
+    <button id="points-done" type="button" hidden>Done</button>
+    <button id="undo" type="button" hidden disabled>Undo</button>
+    <button id="more-btn" type="button" aria-expanded="false">More</button>
+  </div>
+</footer>
+
+<div id="sheet-backdrop" hidden></div>
+
+<section id="examples-sheet" class="sheet" role="dialog" aria-label="Examples" hidden>
+  <header class="sheet-head">
+    <h2>Examples</h2>
+    <button id="examples-close" type="button">Close</button>
+  </header>
+  <div class="sheet-grid">
+    <button type="button" data-example="rocket">Rocket</button>
+    <button type="button" data-example="airplane">Airplane</button>
+    <button type="button" data-example="light-cube">Light cube</button>
+    <button type="button" data-example="blank">Start my own</button>
+  </div>
+</section>
+
+<section id="more-sheet" class="sheet" role="dialog" aria-label="More options" hidden>
+  <header class="sheet-head">
+    <h2>More</h2>
+    <button id="more-close" type="button">Close</button>
+  </header>
+
+  <div class="sheet-section">
+    <span class="sheet-label">Examples</span>
+    <div class="sheet-row">
+      <button type="button" data-example="rocket">Rocket</button>
+      <button type="button" data-example="airplane">Airplane</button>
+      <button type="button" data-example="light-cube">Light cube</button>
+      <button type="button" data-example="blank">Start my own</button>
+    </div>
+  </div>
+
+  <div class="sheet-section" id="more-pieces-section">
+    <span class="sheet-label">Pieces</span>
+    <div class="sheet-row" id="more-piece-tabs"></div>
+    <div class="sheet-row">
+      <button id="more-change-shape" type="button">Change shape</button>
+      <button id="more-remove-piece" type="button" hidden>Remove piece</button>
+    </div>
+  </div>
+
+  <div class="sheet-section">
+    <span class="sheet-label">Drawing</span>
+    <div class="sheet-row">
+      <button id="more-mirror" type="button">Mirror: Auto</button>
+      <button id="more-eraser" type="button" aria-pressed="false">Eraser</button>
+      <button id="more-axis" type="button" hidden>Move spin line</button>
+      <button id="more-redo" type="button" disabled>Redo</button>
+      <button id="more-play" type="button" hidden>Play turning</button>
+    </div>
+  </div>
+
+  <div class="sheet-section">
+    <span class="sheet-label">Wood</span>
+    <div class="sheet-row" id="more-rooms">
+      <button type="button" data-room-choice="walnut" aria-pressed="true">Walnut</button>
+      <button type="button" data-room-choice="gallery" aria-pressed="false">White gallery</button>
+      <button type="button" data-room-choice="studio" aria-pressed="false">Dark studio</button>
+      <button type="button" data-room-choice="night" aria-pressed="false">Night</button>
+    </div>
+  </div>
+
+  <div class="sheet-section">
+    <span class="sheet-label">File</span>
+    <div class="sheet-row">
+      <button id="save-file" type="button">Save</button>
+      <label class="btn" for="open-file">Open<input id="open-file" type="file" accept=".json,application/json"></label>
+      <button id="print-sheets-btn" type="button">Print 1:1</button>
+      <a class="btn" href="./index.html">Back to Ohmigami</a>
+    </div>
+  </div>
+
+  <div class="sheet-section" id="draw-credit-line">
+    <span class="sheet-label">Draft: nobody has built this yet.</span>
+    <div class="sheet-row">
+      <a id="draw-credits" class="btn" href="./THIRD-PARTY-LICENSES.txt" target="_blank" rel="noopener">Credits &amp; licences</a>
+      <a id="draw-source" class="btn" href="https://github.com/williavs/ohmigami" target="_blank" rel="noopener">Source (GPL-3.0)</a>
+    </div>
+  </div>
+</section>
+
+<div id="error" role="alert" hidden></div>
+<div id="print-sheets" aria-hidden="true"></div>
+
+<script type="module" src="./src/draw/main.ts"></script>
+</body>
+</html>

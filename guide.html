@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ohmigami — Bend and solder guide</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Ccircle cx='8' cy='8' r='5' fill='none' stroke='%23dfa948' stroke-width='2.2'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="./fonts/fonts.css">
+<style id="page-size"></style>
+</head>
+<body>
+<nav>
+  <b>Ohmigami — Bend and solder guide</b>
+  <label>Paper <select id="paper"><option value="letter">Letter</option><option value="a4">A4</option></select></label>
+  <label class="button">Open a circuit<input id="open" type="file" accept=".json,application/json"></label>
+  <button id="print" disabled>Print full guide</button>
+  <button id="print-real-only" disabled>Only the real-size sheets</button>
+  <span id="print-tip">Print at 100%, never "fit to page" — check the 100 mm line with a ruler.</span>
+  <span id="guide-draft">Draft: nobody has built this yet.</span>
+  <a id="guide-credits" class="button" href="./THIRD-PARTY-LICENSES.txt" target="_blank" rel="noopener">Credits &amp; licences</a>
+  <a id="guide-source" class="button" href="https://github.com/williavs/ohmigami" target="_blank" rel="noopener">Source (GPL-3.0)</a>
+</nav>
+<p id="empty" hidden>No circuit yet. Open a saved circuit file.</p>
+<div id="error" role="alert" hidden></div>
+<main id="sheets"></main>
+<script type="module" src="./src/guide/page.ts"></script>
+</body>
+</html>

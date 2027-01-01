@@ -1,0 +1,460 @@
+{
+ "title": "Traffic lights",
+ "units": "mm",
+ "defaults": {
+  "lead_len_mm": 5,
+  "wire_dia_mm": 1,
+  "bend_radius_mm": 2
+ },
+ "base": {
+  "plane": "XY",
+  "z_offset": 0
+ },
+ "parts": [
+  {
+   "id": "bat1",
+   "type": "cell18650-tabs",
+   "pos": [
+    36.83,
+    -22.86,
+    0
+   ],
+   "rot": [
+    0,
+    0,
+    360
+   ],
+   "label": "18650 tabbed cell",
+   "part_source": "library"
+  },
+  {
+   "id": "fuse_cell",
+   "type": "kc-fuseholder-tr5-littel",
+   "pos": [
+    38.1,
+    0,
+    -8.2
+   ],
+   "rot": [
+    0,
+    0,
+    360
+   ],
+   "label": "Fast TR5 cell fuse",
+   "part_source": "library"
+  },
+  {
+   "id": "chg1",
+   "type": "af-2465-powerboost-1000c",
+   "pos": [
+    36.1,
+    21.59,
+    0
+   ],
+   "rot": [
+    0,
+    0,
+    360
+   ],
+   "label": "PowerBoost 1000C",
+   "part_source": "library"
+  },
+  {
+   "id": "ptc1",
+   "type": "kc-ptc-0zre0025ff",
+   "pos": [
+    91.44,
+    7.62,
+    -9.2
+   ],
+   "rot": [
+    0,
+    0,
+    360
+   ],
+   "label": "250mA PTC polyfuse",
+   "part_source": "library"
+  },
+  {
+   "id": "sw_pwr",
+   "type": "sf-sw-slide-spdt",
+   "pos": [
+    92.71000000000001,
+    -5.08,
+    0
+   ],
+   "rot": [
+    0,
+    0,
+    360
+   ],
+   "label": "On/off switch",
+   "part_source": "library"
+  },
+  {
+   "id": "mcu",
+   "type": "pico",
+   "pos": [
+    -57.15,
+    0,
+    0
+   ],
+   "rot": [
+    0,
+    0,
+    360
+   ],
+   "label": "Pi Pico"
+  },
+  {
+   "id": "sw1",
+   "type": "kc-sw-push-6mm",
+   "pos": [
+    -83.82000000000001,
+    0,
+    0
+   ],
+   "rot": [
+    0,
+    0,
+    360
+   ],
+   "label": "Walk button",
+   "part_source": "library"
+  },
+  {
+   "id": "r1",
+   "type": "resistor",
+   "pos": [
+    -33.02,
+    -16.51,
+    0
+   ],
+   "rot": [
+    0,
+    0,
+    360
+   ],
+   "label": "220Ω"
+  },
+  {
+   "id": "d1",
+   "type": "led",
+   "pos": [
+    -19.05,
+    -13.97,
+    0
+   ],
+   "rot": [
+    0,
+    0,
+    360
+   ],
+   "label": "LED red"
+  },
+  {
+   "id": "r2",
+   "type": "resistor",
+   "pos": [
+    -33.02,
+    0,
+    0
+   ],
+   "rot": [
+    0,
+    0,
+    360
+   ],
+   "label": "150Ω"
+  },
+  {
+   "id": "d2",
+   "type": "led",
+   "pos": [
+    -19.05,
+    0,
+    0
+   ],
+   "rot": [
+    0,
+    0,
+    360
+   ],
+   "label": "LED yellow"
+  },
+  {
+   "id": "r3",
+   "type": "resistor",
+   "pos": [
+    -33.02,
+    17.78,
+    0
+   ],
+   "rot": [
+    0,
+    0,
+    360
+   ],
+   "label": "150Ω"
+  },
+  {
+   "id": "d3",
+   "type": "led",
+   "pos": [
+    -19.05,
+    15.24,
+    0
+   ],
+   "rot": [
+    0,
+    0,
+    360
+   ],
+   "label": "LED green"
+  }
+ ],
+ "nets": [
+  {
+   "name": "gnd",
+   "color": "black",
+   "pins": [
+    [
+     "bat1",
+     "-"
+    ],
+    [
+     "chg1",
+     "GND"
+    ],
+    [
+     "mcu",
+     "GND5"
+    ],
+    [
+     "sw1",
+     "2"
+    ],
+    [
+     "d1",
+     "cathode"
+    ],
+    [
+     "d2",
+     "cathode"
+    ],
+    [
+     "d3",
+     "cathode"
+    ]
+   ]
+  },
+  {
+   "name": "vbat_raw",
+   "color": "red",
+   "insulated": true,
+   "pins": [
+    [
+     "bat1",
+     "+"
+    ],
+    [
+     "fuse_cell",
+     "1"
+    ]
+   ]
+  },
+  {
+   "name": "vbat_fused",
+   "color": "red",
+   "insulated": true,
+   "pins": [
+    [
+     "fuse_cell",
+     "2"
+    ],
+    [
+     "chg1",
+     "BAT"
+    ]
+   ]
+  },
+  {
+   "name": "v5_boost",
+   "color": "red",
+   "insulated": true,
+   "pins": [
+    [
+     "chg1",
+     "5V"
+    ],
+    [
+     "ptc1",
+     "1"
+    ]
+   ]
+  },
+  {
+   "name": "v5_in",
+   "color": "red",
+   "pins": [
+    [
+     "ptc1",
+     "2"
+    ],
+    [
+     "sw_pwr",
+     "2"
+    ]
+   ]
+  },
+  {
+   "name": "gp15",
+   "color": "violet",
+   "pins": [
+    [
+     "mcu",
+     "GP15"
+    ],
+    [
+     "sw1",
+     "1"
+    ]
+   ]
+  },
+  {
+   "name": "gp16",
+   "color": "red",
+   "pins": [
+    [
+     "mcu",
+     "GP16"
+    ],
+    [
+     "r1",
+     "Pin 0"
+    ]
+   ]
+  },
+  {
+   "name": "n_led1",
+   "color": "red",
+   "pins": [
+    [
+     "r1",
+     "Pin 1"
+    ],
+    [
+     "d1",
+     "anode"
+    ]
+   ]
+  },
+  {
+   "name": "gp17",
+   "color": "yellow",
+   "pins": [
+    [
+     "mcu",
+     "GP17"
+    ],
+    [
+     "r2",
+     "Pin 0"
+    ]
+   ]
+  },
+  {
+   "name": "n_led2",
+   "color": "yellow",
+   "pins": [
+    [
+     "r2",
+     "Pin 1"
+    ],
+    [
+     "d2",
+     "anode"
+    ]
+   ]
+  },
+  {
+   "name": "gp18",
+   "color": "green",
+   "pins": [
+    [
+     "mcu",
+     "GP18"
+    ],
+    [
+     "r3",
+     "Pin 0"
+    ]
+   ]
+  },
+  {
+   "name": "n_led3",
+   "color": "green",
+   "pins": [
+    [
+     "r3",
+     "Pin 1"
+    ],
+    [
+     "d3",
+     "anode"
+    ]
+   ]
+  },
+  {
+   "name": "v5",
+   "color": "red",
+   "pins": [
+    [
+     "sw_pwr",
+     "1"
+    ],
+    [
+     "mcu",
+     "VSYS"
+    ]
+   ]
+  }
+ ],
+ "power": {
+  "supply": "18650-protected-5v",
+  "voltage_v": 5,
+  "supply_limited": true,
+  "supply_limit_note": "Protected 18650 battery supply (holder, fast fuse, PowerBoost 1000C, and resettable fuse): sleeve the three wires before the output fuse, check for shorts first, and fit the cell last.",
+  "net_voltages": {
+   "gnd": 0,
+   "vbat_raw": 3.7,
+   "vbat_fused": 3.7,
+   "v5_boost": 5.2,
+   "v5_in": 5,
+   "v5": 5,
+   "gp15": 3.3,
+   "gp16": 3.3,
+   "gp17": 3.3,
+   "gp18": 3.3
+  },
+  "known_draw_ma": 66.24,
+  "unknown_draw_parts": []
+ },
+ "description": "Red, yellow, and green lamps cycle like a street crossing with a walk button.",
+ "config": {
+  "placed": true,
+  "style": "minimal"
+ },
+ "library": {
+  "format": "wire-studio-library-v1",
+  "note": "Parts marked part_source: \"library\" come from the built-in parts library.",
+  "parts": [
+   "af-2465-powerboost-1000c",
+   "cell18650-tabs",
+   "kc-fuseholder-tr5-littel",
+   "kc-ptc-0zre0025ff",
+   "kc-sw-push-6mm",
+   "sf-sw-slide-spdt"
+  ]
+ }
+}

@@ -1,0 +1,20 @@
+{
+  "name": "ohmigami",
+  "private": true,
+  "type": "module",
+  "license": "GPL-3.0-or-later",
+  "homepage": "https://williavs.github.io/ohmigami/",
+  "repository": "https://github.com/williavs/ohmigami",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "test": "node test/hud.ts && node test/danger.ts && node test/power.ts && node test/tackjoint.ts && node test/draw.ts && node test/lib.ts && node test/strength.ts"
+  },
+  "dependencies": { "three": "0.187.0" },
+  "devDependencies": {
+    "@types/node": "26.6.11",
+    "@types/three": "0.187.0",
+    "typescript": "7.0.2",
+    "vite": "8.4.0"
+  }
+}

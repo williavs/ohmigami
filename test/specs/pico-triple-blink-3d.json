@@ -1,0 +1,38 @@
+{
+ "title": "PICO A · triple blinker — Pico drives 3× (resistor + LED)",
+ "units": "mm",
+ "defaults": {
+  "lead_len_mm": 5,
+  "wire_dia_mm": 0.5,
+  "bend_radius_mm": 2.0
+ },
+ "base": {
+  "plane": "XY",
+  "z_offset": 0
+ },
+ "parts": [
+  {"id": "mcu", "type": "pico", "pos": [0.0, 0.0, 0.0], "rot": [0, 0, 0], "label": "Pi Pico"},
+  {"id": "r1", "type": "resistor", "pos": [24.0, -18.0, 0.0], "rot": [0, 0, 0], "label": "220Ω"},
+  {"id": "d1", "type": "led", "pos": [36.0, -18.0, 0.0], "rot": [0, 0, 0], "label": "LED red"},
+  {"id": "r2", "type": "resistor", "pos": [24.0, 0.0, 0.0], "rot": [0, 0, 0], "label": "220Ω"},
+  {"id": "d2", "type": "led", "pos": [36.0, 0.0, 0.0], "rot": [0, 0, 0], "label": "LED yellow"},
+  {"id": "r3", "type": "resistor", "pos": [24.0, 18.0, 0.0], "rot": [0, 0, 0], "label": "220Ω"},
+  {"id": "d3", "type": "led", "pos": [36.0, 18.0, 0.0], "rot": [0, 0, 0], "label": "LED green"}
+ ],
+ "nets": [
+  {"name": "gp16", "color": "red",
+   "pins": [["mcu", "GP16"], ["r1", "Pin 0"]]},
+  {"name": "n1", "color": "red",
+   "pins": [["r1", "Pin 1"], ["d1", "anode"]]},
+  {"name": "gp17", "color": "yellow",
+   "pins": [["mcu", "GP17"], ["r2", "Pin 0"]]},
+  {"name": "n2", "color": "yellow",
+   "pins": [["r2", "Pin 1"], ["d2", "anode"]]},
+  {"name": "gp18", "color": "green",
+   "pins": [["mcu", "GP18"], ["r3", "Pin 0"]]},
+  {"name": "n3", "color": "green",
+   "pins": [["r3", "Pin 1"], ["d3", "anode"]]},
+  {"name": "gnd", "color": "black",
+   "pins": [["d1", "cathode"], ["d2", "cathode"], ["d3", "cathode"], ["mcu", "GND5"]]}
+ ]
+}

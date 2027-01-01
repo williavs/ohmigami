@@ -1,0 +1,191 @@
+<!doctype html>
+<html lang="en" data-room="walnut">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Ohmigami</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Ccircle cx='8' cy='8' r='5' fill='none' stroke='%23dfa948' stroke-width='2.2'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="./fonts/fonts.css">
+<link rel="stylesheet" href="./src/style.css">
+</head>
+<body>
+<canvas id="view" aria-label="The circuit sculpture. Drag a part to move it, drag the background to turn the view."></canvas>
+
+<div id="loading" role="status">
+  <svg viewBox="0 0 134 31" aria-hidden="true" focusable="false">
+    <use href="#brand-path" class="loading-wire" />
+    <circle class="loading-joint" cx="64" cy="7.5" r="1.5" />
+    <circle class="loading-joint" cx="126" cy="7.5" r="1.5" />
+  </svg>
+  <p>Loading the sculpture</p>
+</div>
+
+<header id="top-bar" inert>
+  <div id="top-left">
+    <a id="brand" href="#top" aria-label="Ohmigami">
+      <svg class="brand-wire" viewBox="0 0 134 31" width="134" height="31" aria-hidden="true" focusable="false">
+        <path id="brand-path" pathLength="1" d="M 2 22 L 12 22 C 6 22 6 5 12 5 C 18 5 18 22 12 22 L 24 22 L 24 5 L 24 15 C 24 11 34 11 34 15 L 34 22 L 41 22 L 41 12 L 41 15 C 41 11 49 11 49 15 L 49 22 L 49 15 C 49 11 57 11 57 15 L 57 22 L 64 22 L 64 12 L 64 22 L 75 22 C 69.5 22 69.5 12 75 12 C 80.5 12 80.5 17 80.5 17 L 80.5 12 L 80.5 25.5 Q 80.5 28.5 75.5 28.5 L 72 28.5 L 75.5 28.5 Q 80.5 28.5 80.5 25.5 L 80.5 22 L 91.5 22 C 86 22 86 12 91.5 12 C 96.5 12 96.5 17 96.5 17 L 96.5 12 L 96.5 22 L 103 22 L 103 12 L 103 15 C 103 11 111 11 111 15 L 111 22 L 111 15 C 111 11 119 11 119 15 L 119 22 L 126 22 L 126 12 L 126 22 L 132 22" />
+        <circle cx="64" cy="7.5" r="1.5" />
+        <circle cx="126" cy="7.5" r="1.5" />
+      </svg>
+      <span class="sr-only">Ohmigami</span>
+    </a>
+    <select id="spec" aria-label="Circuit"></select>
+  </div>
+  <div id="top-right">
+    <button id="look-open" type="button" aria-expanded="false" aria-controls="look-sheet">Look</button>
+    <button id="make-open" type="button" class="primary" aria-label="Make your own" aria-expanded="false" aria-controls="make-sheet">Make<span class="wide-only"> your own</span></button>
+  </div>
+</header>
+
+<aside id="sheet" class="side-sheet" aria-label="Circuit details" aria-live="polite" hidden>
+  <div id="sheet-head" class="side-sheet-head">
+    <p id="count"></p>
+    <button id="sheet-close" class="sheet-close-btn" type="button">Close</button>
+  </div>
+  <div id="findings" class="side-sheet-body">
+    <p id="draft-note" class="draft-note">Draft: nobody has built this yet.</p>
+    <section id="power-panel" class="power-panel" aria-label="Power source" hidden></section>
+    <p id="unchecked"></p>
+    <ul id="weak" aria-label="Warnings"></ul>
+    <ul id="faults" aria-label="Faults"></ul>
+    <p id="part"></p>
+    <footer id="foot"></footer>
+  </div>
+</aside>
+
+<aside id="make-sheet" class="side-sheet picker-sheet" aria-label="Parts picker" hidden>
+  <div class="side-sheet-head picker-head">
+    <button id="make-drag-handle" class="sheet-drag-handle" type="button" aria-expanded="false" aria-label="Drag up for more parts">
+      <span class="sheet-drag-pill" aria-hidden="true"></span>
+    </button>
+    <h2 id="make-title" class="side-sheet-title">Make your own</h2>
+    <input id="pick-search" class="picker-search" type="search" placeholder="Search parts, e.g. LED, knob" aria-label="Search parts">
+    <button id="make-close" class="sheet-close-btn" type="button">Close</button>
+  </div>
+  <div id="make-body" class="side-sheet-body picker-body"></div>
+  <div id="make-tray" class="picker-tray" hidden></div>
+</aside>
+
+<aside id="look-sheet" class="side-sheet" aria-label="Look" hidden>
+  <div class="side-sheet-head">
+    <h2 class="side-sheet-title">Look</h2>
+    <button id="look-close" class="sheet-close-btn" type="button">Close</button>
+  </div>
+  <div id="look-body" class="side-sheet-body"></div>
+</aside>
+
+<aside id="credits-sheet" class="side-sheet" aria-label="Credits and licences" hidden>
+  <div class="side-sheet-head">
+    <h2 class="side-sheet-title">Credits</h2>
+    <button id="credits-close" class="sheet-close-btn" type="button">Close</button>
+  </div>
+  <div class="side-sheet-body credits-body">
+    <section class="credits-section">
+      <h3>Ohmigami</h3>
+      <p>Bent-wire circuit sculptures — drag parts, see real brass routes, and print 1:1 bend and solder sheets.</p>
+      <p>Licensed under the <a href="https://www.gnu.org/licenses/gpl-3.0.en.html" target="_blank" rel="noopener">GNU General Public License v3.0 or later (GPL-3.0-or-later)</a>. Full source code: <a id="credits-source" href="https://github.com/williavs/ohmigami" target="_blank" rel="noopener">github.com/williavs/ohmigami</a>.</p>
+      <p>Full third-party licence texts and notices: <a href="./THIRD-PARTY-LICENSES.txt" target="_blank" rel="noopener">THIRD-PARTY-LICENSES.txt</a>.</p>
+    </section>
+    <section class="credits-section">
+      <h3>3D engine</h3>
+      <p><strong>three.js</strong> (v0.187.0, Copyright &copy; 2010-2026 three.js authors, <a href="https://github.com/mrdoob/three.js" target="_blank" rel="noopener">three.js</a>): MIT License (<a href="./THIRD-PARTY-LICENSES.txt" target="_blank" rel="noopener">full text</a>).</p>
+    </section>
+    <section class="credits-section">
+      <h3>Parts library (<code>public/lib/</code> &amp; <code>public/parts/</code>)</h3>
+      <p>The imported parts collections in <code>public/lib/</code> (<a href="./lib/LICENSE.md" target="_blank" rel="noopener">lib/LICENSE.md</a>) and <code>public/parts/</code> (<a href="./parts/LICENSE.md" target="_blank" rel="noopener">parts/LICENSE.md</a>) include CC BY-SA 4.0 KiCad models and are distributed under <a href="https://creativecommons.org/licenses/by-sa/4.0/legalcode" target="_blank" rel="noopener">Creative Commons Attribution-ShareAlike 4.0 International (CC BY-SA 4.0)</a>. Models are provided without warranty.</p>
+      <p><strong>KiCad Official 3D Models</strong> (KiCad Library contributors, <a href="https://gitlab.com/kicad/libraries/kicad-packages3D" target="_blank" rel="noopener">kicad-packages3D</a>): CC BY-SA 4.0 with the <a href="https://kicad.org/libraries/license" target="_blank" rel="noopener">KiCad design exception</a>. Covers all KiCad parts in <code>public/lib/</code> (including the bare Raspberry Pi Pico W model) and <code>public/parts/</code> (resistor, LED, capacitor, transistor, NE555, Pico, 18650 holder). Sculptures designed with these parts fall under the design exception; redistributing the library stays CC BY-SA 4.0. Changes: STEPs converted to coarser triangle meshes with colours kept, re-centred on pins, and measured for pin ends and legs.</p>
+      <p><strong>Adafruit_CAD_Parts</strong> (Adafruit Industries, <a href="https://github.com/adafruit/Adafruit_CAD_Parts" target="_blank" rel="noopener">Adafruit_CAD_Parts</a>): MIT License (<a href="./THIRD-PARTY-LICENSES.txt" target="_blank" rel="noopener">licence text</a>). Bare-board, NeoPixel, and motor STEP models in <code>public/lib/</code> and <code>public/parts/</code> (displays, breakouts, Feather, QT Py, ItsyBitsy, KB2040, PowerBoost, MEMS mic, micro servo, DC motor, stepper) with plated through-holes and tabs measured directly on the solids.</p>
+      <p><strong>marbastlib</strong> (ebastler, <a href="https://github.com/ebastler/marbastlib" target="_blank" rel="noopener">ebastler/marbastlib</a>): <a href="https://ohwr.org/cern_ohl_p_v2.txt" target="_blank" rel="noopener">CERN Open Hardware Licence Version 2 - Permissive (CERN-OHL-P 2.0)</a> (<a href="./THIRD-PARTY-LICENSES.txt" target="_blank" rel="noopener">notice</a>). Alps EC11E rotary encoder model in <code>public/lib/</code> and <code>public/parts/</code>.</p>
+      <p><strong>SparkFun KiCad Libraries</strong> (SparkFun Electronics, <a href="https://github.com/sparkfun/SparkFun-KiCad-Libraries" target="_blank" rel="noopener">SparkFun-KiCad-Libraries</a>): <a href="https://creativecommons.org/licenses/by/4.0/legalcode" target="_blank" rel="noopener">Creative Commons Attribution 4.0 International (CC BY 4.0)</a> (<a href="./THIRD-PARTY-LICENSES.txt" target="_blank" rel="noopener">notice</a>). SPDT slide switch model. Changes: tessellated to a coarser triangle mesh with face colours kept and re-centred on measured leg tips.</p>
+      <p><strong>Original procedural stand-ins</strong>: original procedural shapes in <code>public/parts/</code> for parts awaiting a real STEP replacement (marked as gaps).</p>
+      <p><strong>Tackjoint shelf &amp; wiring patterns</strong> (GPL-3.0-or-later, from <a href="https://gitlab.com/kicad/libraries/kicad-footprints" target="_blank" rel="noopener">KiCad Official Footprints</a> CC BY-SA 4.0): plain-language names, search synonyms, pin-label classification, and hookup wording.</p>
+      <p><strong>Perfwright</strong> (<code>cvcvka5/perfwright-app</code>, Apache-2.0, <a href="./THIRD-PARTY-LICENSES.txt" target="_blank" rel="noopener">LICENSE and NOTICE</a>): board electrical limits and hookup table patterns.</p>
+      <ul id="credits-parts-summary" aria-label="Part credits breakdown"></ul>
+    </section>
+    <section class="credits-section">
+      <h3>Type</h3>
+      <p><strong>Atkinson Hyperlegible Next</strong> (v5.3.1, The Atkinson Hyperlegible Next Project Authors), licensed under the <a href="https://scripts.sil.org/OFL" target="_blank" rel="noopener">SIL Open Font License 1.1</a> (<a href="./fonts/LICENSE.txt" target="_blank" rel="noopener">fonts/LICENSE.txt</a>), shipped locally with this page.</p>
+    </section>
+  </div>
+</aside>
+
+<section id="dock" aria-label="Status and tools" inert>
+  <div id="danger" hidden>
+    <div class="danger-box">
+      <button id="danger-toggle" type="button" aria-expanded="false" aria-controls="danger-reasons">
+        <svg class="danger-icon" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 2.5 18.5 17.5H1.5Z"/><path d="M10 8v4.5M10 15v.1"/></svg>
+        <strong>Not safe to build</strong>
+        <span id="danger-first" role="alert"></span>
+        <svg class="danger-chevron" viewBox="0 0 20 20" aria-hidden="true"><path d="m5 12.5 5-5 5 5"/></svg>
+      </button>
+      <div id="danger-reasons"><ul></ul></div>
+    </div>
+  </div>
+  <p id="fixed" role="status"></p>
+  <div id="status-wire" role="group" aria-label="Circuit status wire"></div>
+  <div id="play-speed-wrap" class="play-speed-bar" hidden>
+    <label for="play-speed">Speed</label>
+    <input id="play-speed" type="range" min="0" max="100" value="85">
+    <span id="play-speed-value"></span>
+  </div>
+  <div id="bar" role="toolbar" aria-label="Picked part tools" hidden>
+    <span id="picked-name"></span>
+    <button id="turn" type="button" title="Turn the picked part 90 degrees (R)">Turn</button>
+    <button id="lift" type="button" title="Drag up or down">Height <span id="high"></span></button>
+    <button id="tilt" type="button" title="Drag up or down to tip it, sideways to spin it">Tilt</button>
+    <button id="upright" type="button" title="Back to how it normally stands">Upright</button>
+    <button id="swap" type="button" title="Swap this part for a matching library part" hidden>Swap</button>
+    <button id="remove-part" type="button" title="Remove this part and re-wire the circuit" hidden>Remove</button>
+  </div>
+  <nav id="tools" aria-label="Tools">
+    <div class="tool-group">
+      <button id="undo" type="button" title="Undo (Cmd Z)">Undo</button>
+      <button id="redo" type="button" title="Redo (Shift Cmd Z)">Redo</button>
+    </div>
+    <span class="tool-sep" aria-hidden="true"></span>
+    <div class="tool-group">
+      <button id="play" type="button" title="Turn on Play mode to watch the sculpture move" aria-pressed="false" hidden>Play</button>
+      <button id="details" type="button" aria-expanded="false" aria-controls="sheet">Details</button>
+      <button id="parts-open" type="button" aria-expanded="false" aria-controls="make-sheet">Parts</button>
+      <button id="another" type="button" title="Show another clean layout for this circuit" hidden>Another one</button>
+      <button id="fix" type="button" title="Move parts as little as possible to remove the faults" hidden>Fix it</button>
+      <button id="guide" type="button" title="Pages to print at real size: cut, bend, solder">Guide</button>
+      <button id="more" type="button" aria-expanded="false" aria-controls="extras">More</button>
+    </div>
+  </nav>
+  <div id="extras" hidden>
+    <label class="wire-field">Wire <input id="dia" type="number" min="1" max="3" step="0.1" value="1"> mm</label>
+    <label class="btn">Open a circuit<input id="open" type="file" accept=".json,application/json"></label>
+    <p id="save-lib-note" class="save-note" hidden></p>
+    <button id="save" type="button">Save circuit</button>
+    <button id="credits-open" type="button" aria-expanded="false" aria-controls="credits-sheet">Credits</button>
+  </div>
+</section>
+
+<section id="welcome" aria-label="Welcome and sculpture gallery" hidden>
+  <div class="welcome-head">
+    <div class="welcome-copy">
+      <p class="welcome-lead">Grab the brass sculpture above to turn or move a part, or start from one below.</p>
+      <p class="welcome-draft">Draft: nobody has built this yet. <a id="welcome-credits" href="./THIRD-PARTY-LICENSES.txt" target="_blank" rel="noopener">Credits &amp; licences</a> · <a id="welcome-source" href="https://github.com/williavs/ohmigami" target="_blank" rel="noopener">Source (GPL-3.0)</a></p>
+    </div>
+    <div class="welcome-actions">
+      <button id="welcome-make" class="primary" type="button">Make your own</button>
+      <button id="welcome-moving" type="button">Things that move</button>
+      <label class="btn" title="Open a Tackjoint .perfboard.json project or saved Ohmigami circuit">Open Tackjoint or file<input id="welcome-open" type="file" accept=".json,application/json"></label>
+      <button id="welcome-edit" type="button">Workbench</button>
+      <a id="welcome-draw" class="btn welcome-quiet-link" href="./draw.html">Draw a brass shape</a>
+    </div>
+  </div>
+  <div id="welcome-gallery" class="welcome-gallery" aria-label="Circuit sculpture examples (drafts)"></div>
+</section>
+
+<div id="drag-hint" class="drag-hint" role="status" aria-live="polite" hidden>
+  <span class="drag-hint-pill">Drag to move</span>
+  <span class="drag-hint-stem" aria-hidden="true"></span>
+</div>
+
+<div id="error" role="alert" hidden></div>
+<script type="module" src="./src/main.ts"></script>
+</body>
+</html>

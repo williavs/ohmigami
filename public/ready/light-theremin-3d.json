@@ -1,0 +1,452 @@
+{
+ "title": "Light theremin",
+ "units": "mm",
+ "defaults": {
+  "lead_len_mm": 5,
+  "wire_dia_mm": 1,
+  "bend_radius_mm": 2
+ },
+ "base": {
+  "plane": "XY",
+  "z_offset": 0
+ },
+ "parts": [
+  {
+   "id": "bat1",
+   "type": "cell18650-tabs",
+   "pos": [
+    -50.8,
+    -29.21,
+    0
+   ],
+   "rot": [
+    0,
+    0,
+    360
+   ],
+   "label": "18650 tabbed cell",
+   "part_source": "library"
+  },
+  {
+   "id": "fuse_cell",
+   "type": "kc-fuseholder-tr5-littel",
+   "pos": [
+    -52.07,
+    0,
+    -8.2
+   ],
+   "rot": [
+    0,
+    0,
+    360
+   ],
+   "label": "Fast TR5 cell fuse",
+   "part_source": "library"
+  },
+  {
+   "id": "chg1",
+   "type": "af-2465-powerboost-1000c",
+   "pos": [
+    -52.07,
+    27.94,
+    0
+   ],
+   "rot": [
+    0,
+    0,
+    360
+   ],
+   "label": "PowerBoost 1000C",
+   "part_source": "library"
+  },
+  {
+   "id": "ptc1",
+   "type": "kc-ptc-0zre0025ff",
+   "pos": [
+    -110.49,
+    11.43,
+    -9.2
+   ],
+   "rot": [
+    0,
+    0,
+    360
+   ],
+   "label": "250mA PTC polyfuse",
+   "part_source": "library"
+  },
+  {
+   "id": "sw_pwr",
+   "type": "sf-sw-slide-spdt",
+   "pos": [
+    -111.76,
+    -7.62,
+    0
+   ],
+   "rot": [
+    0,
+    0,
+    360
+   ],
+   "label": "On/off switch",
+   "part_source": "library"
+  },
+  {
+   "id": "u1",
+   "type": "ne555",
+   "pos": [
+    50.8,
+    -1.27,
+    0
+   ],
+   "rot": [
+    0,
+    0,
+    180
+   ]
+  },
+  {
+   "id": "r1",
+   "type": "resistor",
+   "pos": [
+    12.7,
+    -29.21,
+    0
+   ],
+   "rot": [
+    0,
+    0,
+    180
+   ],
+   "label": "2.2k"
+  },
+  {
+   "id": "pt1",
+   "type": "kc-led-d5-0mm-irblack",
+   "pos": [
+    80.01,
+    -39.37,
+    0
+   ],
+   "rot": [
+    0,
+    0,
+    360
+   ],
+   "label": "TEPT5600 light sensor",
+   "part_source": "library"
+  },
+  {
+   "id": "r_dark",
+   "type": "resistor",
+   "pos": [
+    62.23,
+    41.91,
+    0
+   ],
+   "rot": [
+    0,
+    0,
+    360
+   ],
+   "label": "100k"
+  },
+  {
+   "id": "c1",
+   "type": "kc-c-disc-d5-0mm-w2-5mm",
+   "pos": [
+    11.43,
+    11.43,
+    0
+   ],
+   "rot": [
+    0,
+    0,
+    360
+   ],
+   "label": "100nF",
+   "part_source": "library"
+  },
+  {
+   "id": "sw_mute",
+   "type": "sf-sw-slide-spdt",
+   "pos": [
+    39.37,
+    29.21,
+    0
+   ],
+   "rot": [
+    0,
+    0,
+    360
+   ],
+   "label": "Mute switch",
+   "part_source": "library"
+  },
+  {
+   "id": "r_bz",
+   "type": "resistor",
+   "pos": [
+    36.83,
+    -34.29,
+    0
+   ],
+   "rot": [
+    0,
+    0,
+    90
+   ],
+   "label": "220Ω"
+  },
+  {
+   "id": "bz1",
+   "type": "kc-12x9-5rm7-6",
+   "pos": [
+    86.36,
+    15.24,
+    0
+   ],
+   "rot": [
+    0,
+    0,
+    360
+   ],
+   "label": "12mm buzzer",
+   "part_source": "library"
+  }
+ ],
+ "nets": [
+  {
+   "name": "gnd",
+   "color": "black",
+   "pins": [
+    [
+     "bat1",
+     "-"
+    ],
+    [
+     "chg1",
+     "GND"
+    ],
+    [
+     "c1",
+     "2"
+    ],
+    [
+     "u1",
+     "Ground"
+    ],
+    [
+     "bz1",
+     "-"
+    ]
+   ]
+  },
+  {
+   "name": "vbat_raw",
+   "color": "red",
+   "insulated": true,
+   "pins": [
+    [
+     "bat1",
+     "+"
+    ],
+    [
+     "fuse_cell",
+     "1"
+    ]
+   ]
+  },
+  {
+   "name": "vbat_fused",
+   "color": "red",
+   "insulated": true,
+   "pins": [
+    [
+     "fuse_cell",
+     "2"
+    ],
+    [
+     "chg1",
+     "BAT"
+    ]
+   ]
+  },
+  {
+   "name": "v5_boost",
+   "color": "red",
+   "insulated": true,
+   "pins": [
+    [
+     "chg1",
+     "5V"
+    ],
+    [
+     "ptc1",
+     "1"
+    ]
+   ]
+  },
+  {
+   "name": "v5_in",
+   "color": "red",
+   "pins": [
+    [
+     "ptc1",
+     "2"
+    ],
+    [
+     "sw_pwr",
+     "2"
+    ]
+   ]
+  },
+  {
+   "name": "n_dis",
+   "color": "green",
+   "pins": [
+    [
+     "r1",
+     "Pin 1"
+    ],
+    [
+     "pt1",
+     "K"
+    ],
+    [
+     "r_dark",
+     "Pin 0"
+    ],
+    [
+     "u1",
+     "Discharge"
+    ]
+   ]
+  },
+  {
+   "name": "n_trig",
+   "color": "green",
+   "pins": [
+    [
+     "pt1",
+     "A"
+    ],
+    [
+     "r_dark",
+     "Pin 1"
+    ],
+    [
+     "c1",
+     "1"
+    ],
+    [
+     "u1",
+     "Threshold"
+    ],
+    [
+     "u1",
+     "Trigger"
+    ]
+   ]
+  },
+  {
+   "name": "n_out",
+   "color": "blue",
+   "pins": [
+    [
+     "u1",
+     "Output"
+    ],
+    [
+     "sw_mute",
+     "2"
+    ]
+   ]
+  },
+  {
+   "name": "n_mute",
+   "color": "blue",
+   "pins": [
+    [
+     "sw_mute",
+     "1"
+    ],
+    [
+     "r_bz",
+     "Pin 0"
+    ]
+   ]
+  },
+  {
+   "name": "n_bz",
+   "color": "blue",
+   "pins": [
+    [
+     "r_bz",
+     "Pin 1"
+    ],
+    [
+     "bz1",
+     "+"
+    ]
+   ]
+  },
+  {
+   "name": "v5",
+   "color": "red",
+   "pins": [
+    [
+     "sw_pwr",
+     "1"
+    ],
+    [
+     "r1",
+     "Pin 0"
+    ],
+    [
+     "u1",
+     "Reset"
+    ],
+    [
+     "u1",
+     "Vcc Supply Voltage"
+    ]
+   ]
+  }
+ ],
+ "power": {
+  "supply": "18650-protected-5v",
+  "voltage_v": 5,
+  "supply_limited": true,
+  "supply_limit_note": "Tabbed 18650 cell in brass cradle (500 mA fast TR5 fuse, PowerBoost 1000C, and 250 mA resettable PTC polyfuse): sleeve the three wires before the output fuse, solder on the factory nickel tabs only, and check for shorts before switching on.",
+  "net_voltages": {
+   "gnd": 0,
+   "vbat_raw": 3.7,
+   "vbat_fused": 3.7,
+   "v5_boost": 5.2,
+   "v5_in": 5,
+   "v5": 5
+  },
+  "known_draw_ma": 23,
+  "unknown_draw_parts": []
+ },
+ "config": {
+  "placed": true,
+  "style": "minimal"
+ },
+ "description": "Wave your hand over the sensor to sweep the pitch, with a mute switch.",
+ "library": {
+  "format": "wire-studio-library-v1",
+  "note": "Parts marked part_source: \"library\" come from the built-in parts library.",
+  "parts": [
+   "af-2465-powerboost-1000c",
+   "cell18650-tabs",
+   "kc-12x9-5rm7-6",
+   "kc-c-disc-d5-0mm-w2-5mm",
+   "kc-fuseholder-tr5-littel",
+   "kc-led-d5-0mm-irblack",
+   "kc-ptc-0zre0025ff",
+   "sf-sw-slide-spdt"
+  ]
+ }
+}

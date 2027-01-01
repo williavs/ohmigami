@@ -1,0 +1,186 @@
+{
+ "title": "555lowduty",
+ "units": "mm",
+ "defaults": {
+  "lead_len_mm": 5,
+  "wire_dia_mm": 0.5,
+  "bend_radius_mm": 2.0
+ },
+ "base": {
+  "plane": "XY",
+  "z_offset": 0
+ },
+ "parts": [
+  {
+   "id": "u1",
+   "type": "ne555",
+   "pos": [
+    -1.58,
+    10.58,
+    0.0
+   ],
+   "rot": [
+    0,
+    0,
+    0
+   ]
+  },
+  {
+   "id": "r1",
+   "type": "resistor",
+   "pos": [
+    -8.66,
+    3.5,
+    0.0
+   ],
+   "rot": [
+    0,
+    0,
+    0
+   ],
+   "label": "150000"
+  },
+  {
+   "id": "e1",
+   "type": "ecap",
+   "pos": [
+    -12.13,
+    -8.32,
+    0.0
+   ],
+   "rot": [
+    0,
+    0,
+    0
+   ],
+   "label": "1e-7"
+  },
+  {
+   "id": "r2",
+   "type": "resistor",
+   "pos": [
+    -2.13,
+    -8.32,
+    0.0
+   ],
+   "rot": [
+    0,
+    0,
+    0
+   ],
+   "label": "10000"
+  },
+  {
+   "id": "d1",
+   "type": "diode",
+   "pos": [
+    7.87,
+    -8.32,
+    0.0
+   ],
+   "rot": [
+    0,
+    0,
+    0
+   ]
+  }
+ ],
+ "nets": [
+  {
+   "name": "gnd",
+   "color": "black",
+   "pins": [
+    [
+     "e1",
+     "-"
+    ],
+    [
+     "u1",
+     "Ground"
+    ]
+   ]
+  },
+  {
+   "name": "n1",
+   "color": "green",
+   "pins": [
+    [
+     "r1",
+     "Pin 0"
+    ],
+    [
+     "u1",
+     "Discharge"
+    ]
+   ]
+  },
+  {
+   "name": "n2",
+   "color": "green",
+   "pins": [
+    [
+     "e1",
+     "+"
+    ],
+    [
+     "r1",
+     "Pin 1"
+    ],
+    [
+     "r2",
+     "Pin 0"
+    ],
+    [
+     "u1",
+     "Threshold"
+    ],
+    [
+     "u1",
+     "Trigger"
+    ]
+   ]
+  },
+  {
+   "name": "n3",
+   "color": "green",
+   "pins": [
+    [
+     "d1",
+     "anode"
+    ],
+    [
+     "u1",
+     "Output"
+    ]
+   ]
+  },
+  {
+   "name": "n4",
+   "color": "green",
+   "pins": [
+    [
+     "d1",
+     "cathode"
+    ],
+    [
+     "r2",
+     "Pin 1"
+    ]
+   ]
+  },
+  {
+   "name": "v10",
+   "color": "red",
+   "pins": [
+    [
+     "u1",
+     "Reset"
+    ],
+    [
+     "u1",
+     "Vcc Supply Voltage"
+    ]
+   ]
+  }
+ ]
+}

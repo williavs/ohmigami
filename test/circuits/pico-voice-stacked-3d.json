@@ -1,0 +1,401 @@
+{
+ "title": "Portable voice deck",
+ "units": "mm",
+ "defaults": {
+  "lead_len_mm": 5,
+  "wire_dia_mm": 1,
+  "bend_radius_mm": 2
+ },
+ "base": {
+  "plane": "XY",
+  "z_offset": 0
+ },
+ "parts": [
+  {
+   "id": "bat1",
+   "type": "kc-keystone-2462-2xaa",
+   "pos": [
+    50.8,
+    -33.02,
+    0
+   ],
+   "rot": [
+    0,
+    0,
+    360
+   ],
+   "label": "2 x AA battery holder",
+   "part_source": "library"
+  },
+  {
+   "id": "fuse1",
+   "type": "kc-fuseholder-tr5-littel",
+   "pos": [
+    50.8,
+    -2.54,
+    0
+   ],
+   "rot": [
+    0,
+    0,
+    360
+   ],
+   "label": "500mA TR5 fuse",
+   "part_source": "library"
+  },
+  {
+   "id": "sw_pwr",
+   "type": "sf-sw-slide-spdt",
+   "pos": [
+    50.8,
+    17.78,
+    0
+   ],
+   "rot": [
+    0,
+    0,
+    360
+   ],
+   "label": "On/off switch",
+   "part_source": "library"
+  },
+  {
+   "id": "pico1",
+   "type": "pico",
+   "pos": [
+    -27.94,
+    -35.56,
+    0
+   ],
+   "rot": [
+    0,
+    0,
+    360
+   ],
+   "label": "Pi Pico"
+  },
+  {
+   "id": "oled1",
+   "type": "af-4440-oled-0-91",
+   "pos": [
+    -55.88,
+    15.24,
+    0
+   ],
+   "rot": [
+    -90,
+    0,
+    180
+   ],
+   "label": "0.91in I2C OLED",
+   "part_source": "library"
+  },
+  {
+   "id": "mic1",
+   "type": "af-6049-i2s-mic",
+   "pos": [
+    -20.32,
+    7.62,
+    0
+   ],
+   "rot": [
+    0,
+    0,
+    360
+   ],
+   "label": "I2S MEMS mic",
+   "part_source": "library"
+  },
+  {
+   "id": "r_bz",
+   "type": "resistor",
+   "pos": [
+    -2.54,
+    5.08,
+    0
+   ],
+   "rot": [
+    0,
+    0,
+    360
+   ],
+   "label": "330Ω"
+  },
+  {
+   "id": "bz1",
+   "type": "kc-12x9-5rm7-6",
+   "pos": [
+    2.54,
+    22.86,
+    0
+   ],
+   "rot": [
+    0,
+    0,
+    360
+   ],
+   "label": "12mm buzzer",
+   "part_source": "library"
+  },
+  {
+   "id": "sw1",
+   "type": "kc-sw-push-6mm",
+   "pos": [
+    -40.64,
+    5.08,
+    0
+   ],
+   "rot": [
+    0,
+    0,
+    360
+   ],
+   "label": "Talk button",
+   "part_source": "library"
+  }
+ ],
+ "nets": [
+  {
+   "name": "gnd",
+   "color": "black",
+   "pins": [
+    [
+     "bat1",
+     "-"
+    ],
+    [
+     "oled1",
+     "GND"
+    ],
+    [
+     "mic1",
+     "GND"
+    ],
+    [
+     "mic1",
+     "SEL"
+    ],
+    [
+     "bz1",
+     "-"
+    ],
+    [
+     "sw1",
+     "2"
+    ],
+    [
+     "pico1",
+     "GND1"
+    ]
+   ]
+  },
+  {
+   "name": "vbat_in",
+   "color": "red",
+   "insulated": true,
+   "pins": [
+    [
+     "bat1",
+     "+"
+    ],
+    [
+     "fuse1",
+     "1"
+    ]
+   ]
+  },
+  {
+   "name": "v3_in",
+   "color": "red",
+   "pins": [
+    [
+     "fuse1",
+     "2"
+    ],
+    [
+     "sw_pwr",
+     "2"
+    ]
+   ]
+  },
+  {
+   "name": "3v3",
+   "color": "red",
+   "insulated": true,
+   "pins": [
+    [
+     "oled1",
+     "VIN"
+    ],
+    [
+     "mic1",
+     "VDD"
+    ],
+    [
+     "pico1",
+     "3V3"
+    ]
+   ]
+  },
+  {
+   "name": "n_sda",
+   "color": "green",
+   "pins": [
+    [
+     "oled1",
+     "SDA"
+    ],
+    [
+     "pico1",
+     "GP4"
+    ]
+   ]
+  },
+  {
+   "name": "n_scl",
+   "color": "blue",
+   "pins": [
+    [
+     "oled1",
+     "SCL"
+    ],
+    [
+     "pico1",
+     "GP5"
+    ]
+   ]
+  },
+  {
+   "name": "n_bclk",
+   "color": "green",
+   "pins": [
+    [
+     "mic1",
+     "BCLK"
+    ],
+    [
+     "pico1",
+     "GP18"
+    ]
+   ]
+  },
+  {
+   "name": "n_ws",
+   "color": "blue",
+   "pins": [
+    [
+     "mic1",
+     "WS"
+    ],
+    [
+     "pico1",
+     "GP19"
+    ]
+   ]
+  },
+  {
+   "name": "n_dout",
+   "color": "orange",
+   "pins": [
+    [
+     "mic1",
+     "DOUT"
+    ],
+    [
+     "pico1",
+     "GP20"
+    ]
+   ]
+  },
+  {
+   "name": "n_spk",
+   "color": "blue",
+   "pins": [
+    [
+     "pico1",
+     "GP14"
+    ],
+    [
+     "r_bz",
+     "Pin 0"
+    ]
+   ]
+  },
+  {
+   "name": "n_bz",
+   "color": "blue",
+   "pins": [
+    [
+     "r_bz",
+     "Pin 1"
+    ],
+    [
+     "bz1",
+     "+"
+    ]
+   ]
+  },
+  {
+   "name": "n_btn",
+   "color": "yellow",
+   "pins": [
+    [
+     "pico1",
+     "GP15"
+    ],
+    [
+     "sw1",
+     "1"
+    ]
+   ]
+  },
+  {
+   "name": "v3",
+   "color": "red",
+   "pins": [
+    [
+     "sw_pwr",
+     "1"
+    ],
+    [
+     "pico1",
+     "VSYS"
+    ]
+   ]
+  }
+ ],
+ "power": {
+  "supply": "aa-2x-3v",
+  "voltage_v": 3,
+  "supply_limited": true,
+  "supply_limit_note": "2 x AA alkaline battery holder (3 V) limited by a 500 mA fast TR5 fuse before the slide switch. Sleeve the short holder-to-fuse wire.",
+  "net_voltages": {
+   "gnd": 0,
+   "vbat_in": 3,
+   "v3_in": 3,
+   "v3": 3,
+   "3v3": 3.3,
+   "n_spk": 3.3,
+   "n_btn": 3.3
+  },
+  "known_draw_ma": 72,
+  "unknown_draw_parts": []
+ },
+ "config": {
+  "placed": true,
+  "style": "minimal"
+ },
+ "library": {
+  "format": "wire-studio-library-v1",
+  "note": "Parts marked part_source: \"library\" come from public/lib/index.json and are not known to the Python harness.",
+  "parts": [
+   "af-4440-oled-0-91",
+   "af-6049-i2s-mic",
+   "kc-12x9-5rm7-6",
+   "kc-fuseholder-tr5-littel",
+   "kc-keystone-2462-2xaa",
+   "kc-sw-push-6mm",
+   "sf-sw-slide-spdt"
+  ]
+ }
+}

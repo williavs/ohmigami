@@ -1,0 +1,236 @@
+:root {
+  --ink: #000000;
+  --brass: #a67214;
+  --brass-pale: #e0d1a8;
+  --plus: #c62020;
+  --plus-pale: #eab6b6;
+  --plus-brass: #bf5a33;
+  --plus-brass-pale: #e9c0ae;
+  --gnd-brass: #66512c;
+  --gnd-brass-pale: #cbc2b0;
+  --gnd: #141414;
+  --gnd-pale: #c2c2c2;
+  --stop: #c01616;
+  --motion: #1d63b8;
+  font-family: "Atkinson Hyperlegible Next", "Helvetica Neue", Helvetica, Arial, sans-serif;
+  font-size: 9pt;
+  line-height: 1.3;
+  font-weight: 400;
+  color: var(--ink);
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { background: #e9e5dc; color: #000; }
+nav { position: sticky; top: 0; z-index: 1; display: flex; flex-wrap: wrap; align-items: center; gap: 14px; padding: 10px 18px; background: #fff; border-bottom: 0.25mm solid #000; }
+nav span, #empty { color: #000; }
+nav button, nav select, .button { font: inherit; color: #000; background: #fff; border: 0.25mm solid #000; border-radius: 0; padding: 4px 12px; cursor: pointer; }
+nav button:disabled { opacity: 0.45; cursor: default; }
+nav :focus-visible, .button:focus-within { outline: 0.5mm solid #000; outline-offset: 1px; }
+.button input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+#empty { padding: 60px 18px; text-align: center; }
+#error { margin: 18px; padding: 12px 16px; border: 0.5mm solid var(--stop); }
+
+/* One sheet of paper; margins match sheets.ts. Three text sizes only: 9 pt, 12 pt, 17 pt. */
+.sheet { position: relative; overflow: hidden; margin: 18px auto; background: #fff; color: #000; box-shadow: 0 2px 14px #0002; break-after: page; }
+.sheet:last-child { break-after: auto; }
+.sheet > header { position: absolute; inset: 8mm 12mm auto; height: 11mm; display: flex; align-items: center; gap: 3mm; border-bottom: 0.25mm solid #000; font-size: 12pt; font-weight: 700; line-height: 1; }
+.design { flex: 1 1 auto; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.forbidden { font-size: 12pt; font-weight: 700; line-height: 1; padding: 0 2mm; border: 0.4mm solid #000; }
+.sheet > footer { position: absolute; inset: auto 12mm 8mm; height: 6mm; }
+.page-number { flex: none; margin-left: auto; font-size: 9pt; font-weight: 700; font-variant-numeric: tabular-nums; }
+.body { position: absolute; inset: 24mm 12mm 18mm; display: flex; flex-wrap: wrap; align-content: flex-start; gap: 0 6mm; }
+.body > * { width: 100%; }
+/* A page ends at its last printed ink: the last block's tail margin, padding and rule do not push the next step off. */
+.body > :last-child { margin-bottom: 0; }
+.body > article.step:last-child { padding-bottom: 0; border-bottom-width: 0; }
+
+h1 { font-size: 17pt; line-height: 1.1; font-weight: 700; margin-bottom: 1.6mm; }
+h2 { font-size: 12pt; font-weight: 700; margin: 2.4mm 0 1mm; }
+h2.unit-divider { margin-top: 2mm; padding-top: 0; }
+h3 { font-size: 12pt; font-weight: 700; line-height: 1.15; margin-bottom: 0.6mm; }
+.body > p { margin-bottom: 1mm; }
+.draft { font-weight: 400; }
+
+.warning { border: 0.4mm solid #000; padding: 1.6mm 2.4mm; margin-bottom: 1.8mm; font-size: 9pt; }
+.warning h2 { font-size: 9pt; font-weight: 700; margin: 0 0 0.6mm; }
+.warning p { margin-bottom: 0.5mm; }
+
+.figure { margin: 0 0 1.6mm; }
+.figure h2 { margin-top: 1.4mm; }
+.picture { text-align: center; }
+.caption { font-size: 9pt; margin-top: 0.6mm; }
+.cover-facts { break-inside: avoid; }
+
+/* Reference diagrams side by side (chip notch + LED polarity). */
+.diagrams-row { display: flex; flex-wrap: wrap; gap: 5mm; align-items: flex-start; margin: 1.2mm 0 1.6mm; }
+
+/* Drawings, all lengths in mm. */
+.body > figure { width: auto; max-width: 100%; margin-bottom: 2mm; }
+.panel-card, .tpl-card { width: auto; max-width: 100%; border: 0; padding: 1mm 0; margin-bottom: 2mm; background: #fff; }
+.mat-card { width: 100%; margin-bottom: 1.8mm; }
+svg { display: block; }
+.picture svg { margin: 0 auto; }
+svg text { font-family: inherit; fill: #111; paint-order: stroke; stroke: #fff; stroke-width: 1.05; stroke-linejoin: round; }
+.wire { fill: none; stroke: var(--brass); stroke-linejoin: round; stroke-linecap: round; }
+.wire.pwr { stroke: var(--plus); }
+.wire.gnd { stroke: var(--gnd); }
+.wire.signal, .wire.support { stroke: var(--brass); }
+.new-wire { fill: none; stroke: var(--brass); stroke-linejoin: round; stroke-linecap: round; }
+.new-wire.pwr { stroke: var(--plus); }
+.new-wire.gnd { stroke: var(--gnd); }
+.new-wire.signal, .new-wire.support { stroke: var(--brass); }
+.new-wire.sleeved { stroke-dasharray: 2.6 1.1; }
+.wire.pwr-brass, .new-wire.pwr-brass { stroke: var(--plus-brass); }
+.wire.gnd-brass, .new-wire.gnd-brass { stroke: var(--gnd-brass); }
+.new-leg-draft { fill: none; stroke: var(--brass); stroke-dasharray: 1.8 1.0; stroke-linecap: round; }
+.new-leg-draft.pwr { stroke: var(--plus); }
+.new-leg-draft.gnd { stroke: var(--gnd); }
+.belt-wire { fill: none; stroke: #666; stroke-dasharray: 2.2 1.2; stroke-linecap: round; }
+.belt-new { fill: none; stroke: #333; stroke-dasharray: 2.4 1.2; stroke-linecap: round; }
+.motion-arrow { fill: none; stroke: var(--motion); stroke-width: 0.55; stroke-linecap: round; stroke-linejoin: round; }
+.motion-arrow-head { fill: var(--motion); stroke: none; }
+.iron-tip { fill: #dedede; stroke: #111; stroke-width: 0.28; stroke-linejoin: round; }
+.iron-collar { fill: none; stroke: #111; stroke-width: 0.35; }
+.aid-clip { fill: #e6e6e6; stroke: #111; stroke-width: 0.28; stroke-linejoin: round; }
+.aid-clip-rod { fill: none; stroke: #555; stroke-width: 0.35; stroke-dasharray: 1.6 1.0; }
+.metal-block-top { fill: #e4e7ea; stroke: none; }
+.metal-block-side { fill: #c6ccd2; stroke: none; }
+.metal-block-edge { fill: none; stroke: #222; stroke-width: 0.3; }
+.tape-mark { fill: none; stroke: #999; stroke-width: 1.2; opacity: 0.7; }
+.table-cross { fill: none; stroke: #8d8a82; stroke-width: 0.26; stroke-linecap: round; }
+.table-cross-ring { fill: none; stroke: #9c9890; stroke-width: 0.22; }
+.mat-bg { fill: #fff; stroke: #000; stroke-width: 0.3; }
+.mat-cell { fill: #fff; stroke: #000; stroke-width: 0.22; }
+svg .mat-head { font-weight: 700; fill: #111; }
+svg .mat-sub { fill: #111; }
+.new-leg { fill: none; stroke: var(--brass); stroke-dasharray: 2 1.2; stroke-linecap: round; }
+.new-leg.pwr { stroke: var(--plus); }
+.new-leg.gnd { stroke: var(--gnd); }
+.prior-wire { fill: none; stroke: var(--brass-pale); stroke-linejoin: round; stroke-linecap: round; }
+.prior-wire.pwr { stroke: var(--plus-pale); }
+.prior-wire.gnd { stroke: var(--gnd-pale); }
+.prior-wire.pwr-brass { stroke: var(--plus-brass-pale); }
+.prior-wire.gnd-brass { stroke: var(--gnd-brass-pale); }
+.prior-wire.signal, .prior-wire.support { stroke: var(--brass-pale); }
+.part-face { stroke-width: 0.12; stroke-linejoin: round; }
+.prior-outline { fill: none; stroke: #b8b8b8; stroke-width: 0.22; stroke-linejoin: round; stroke-linecap: round; }
+.ghost-outline { fill: none; stroke: #9e9e9e; stroke-width: 0.24; stroke-dasharray: 1.4 1.0; stroke-linejoin: round; stroke-linecap: round; }
+.part-sil-new { fill: none; stroke: #1a1816; stroke-width: 0.36; stroke-linejoin: round; stroke-linecap: round; }
+.part-crease-new { fill: none; stroke: #5a5650; stroke-width: 0.18; stroke-linejoin: round; stroke-linecap: round; }
+.part-sil-cover { fill: none; stroke: #24211e; stroke-width: 0.28; stroke-linejoin: round; stroke-linecap: round; }
+.part-crease-cover { fill: none; stroke: #6a655e; stroke-width: 0.15; stroke-linejoin: round; stroke-linecap: round; }
+.new-outline { fill: none; stroke: #1a1816; stroke-width: 0.36; }
+.outline { fill: none; stroke: #444; stroke-width: 0.26; stroke-linejoin: round; stroke-linecap: round; }
+.run { fill: none; stroke: var(--brass); stroke-width: 0.52; stroke-linecap: round; }
+.run.pwr { stroke: var(--plus); stroke-width: 0.58; }
+.run.gnd { stroke: var(--gnd); stroke-width: 0.62; }
+.run.signal, .run.support { stroke: var(--brass); }
+.run.leg-run { stroke-dasharray: 1.8 1.2; }
+.foot { fill: none; stroke: var(--ink); stroke-width: 0.35; }
+.pin { fill: var(--ink); }
+.joint { fill: none; stroke: var(--soft, #555); stroke-width: 0.3; }
+.prior-joint { fill: #fff; stroke: #888; stroke-width: 0.28; }
+.joint-halo { fill: #fff; stroke: none; }
+.joint-dot, .step-joint-dot { fill: #111; stroke: #fff; stroke-width: 0.3; }
+.polarity-halo { fill: #fff; stroke: none; }
+.polarity-mark { fill: none; stroke: #111; stroke-width: 0.42; stroke-linecap: round; }
+.polarity-band { fill: none; stroke: #111; stroke-width: 0.9; stroke-linecap: butt; }
+.inset-bg { fill: #fff; fill-opacity: 0.95; stroke: #777; stroke-width: 0.24; }
+.inset-wire { fill: none; stroke: #bbb; stroke-width: 0.22; }
+.inset-focus { fill: #111; fill-opacity: 0.1; stroke: #111; stroke-width: 0.32; }
+.leader { fill: none; stroke: #555; stroke-width: 0.22; }
+.leader-dot { fill: #555; }
+.step-frame { fill: #fff; stroke: #222; stroke-width: 0.32; }
+.step-view { fill: none; stroke: none; }
+.chip-body { fill: #f5f5f5; stroke: var(--ink); stroke-width: 0.35; }
+.chip-pin { fill: #d0d0d0; stroke: var(--ink); stroke-width: 0.24; }
+.chip-notch, .chip-notch-arc { fill: none; stroke: var(--ink); stroke-width: 0.42; }
+.led-body { fill: #f5f5f5; stroke: #111; stroke-width: 0.35; }
+.join { stroke: var(--ink); stroke-width: 0.25; stroke-dasharray: 2 1.2; }
+svg .join-name, svg .onward, svg .joint-name, svg .turn-note, svg .aid-label { fill: #444; }
+svg .part-name-label { fill: #111; font-weight: 700; }
+svg .ghost-part-label { fill: #6b6862; font-weight: 400; }
+svg .bend-number { fill: #111; font-weight: 700; }
+svg .end, svg .map-label, svg .diagram-title, svg .step-piece-num { font-weight: 700; }
+svg .piece-number, svg .step-piece-num { font-weight: 700; }
+
+/* Resistor colour band swatches. */
+.swatches { display: inline-flex; align-items: center; gap: 0.9mm; margin-right: 1.4mm; vertical-align: middle; }
+.swatch { display: inline-block; width: 2.2mm; height: 2.2mm; border: 0.18mm solid #000; border-radius: 0.4mm; }
+
+/* Tables: thin black rules only. */
+table.table { width: 100%; border-collapse: collapse; font-size: 9pt; line-height: 1.25; }
+.table th { text-align: left; font-weight: 700; border-bottom: 0.35mm solid #000; padding: 0.5mm 2mm 0.5mm 0; }
+.table td { border-bottom: 0.15mm solid #000; padding: 0.5mm 2mm 0.5mm 0; vertical-align: top; }
+.table td.num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+
+/* Step cards: big picture left, title, at most two short sentences, piece list right. */
+article.step { display: block; padding: 1.6mm 0 1.8mm; border-bottom: 0.25mm solid #000; break-inside: avoid; }
+.step-grid { display: grid; grid-template-columns: var(--pic-w, 96mm) 1fr; gap: 3.5mm; align-items: start; }
+.step-pic { width: var(--pic-w, 96mm); }
+.step-text { min-width: 0; }
+.step-head { margin-bottom: 0.8mm; }
+.step-number { font-size: 9pt; font-weight: 700; margin-right: 1.6mm; font-variant-numeric: tabular-nums; }
+.step-head h3 { display: inline; }
+.step-note { margin-bottom: 1mm; }
+.piece-list { list-style: none; font-size: 9pt; line-height: 1.3; font-variant-numeric: tabular-nums; }
+.piece-list li { white-space: pre-wrap; }
+.piece-list li + li { margin-top: 0.3mm; }
+.piece-list .part { font-weight: 400; }
+ul.plain-list { list-style: none; line-height: 1.35; }
+ul.plain-list li { font-variant-numeric: tabular-nums; }
+
+/* 1:1 CAD drafting sheets (black and white, strictly >= 8 mm inside every paper edge). */
+.drafting-sheet { background: #fff; color: #111; }
+.draft-border { position: absolute; inset: 8mm; border: 0.35mm solid #111; display: flex; flex-direction: column; justify-content: space-between; }
+.draft-body { flex: 1 1 auto; min-height: 0; padding: 1.8mm; overflow: hidden; display: flex; flex-wrap: wrap; align-content: flex-start; gap: 2.2mm 3mm; }
+.draft-card { width: auto; max-width: 100%; border: none; padding: 0; margin: 0; background: #fff; }
+.draft-card figcaption { color: #111; font-size: 9pt; margin-bottom: 0.6mm; }
+figure figcaption b { display: block; }
+.draft-card figcaption span { color: #111; }
+.draft-furniture { flex: none; height: 55mm; border-top: 0.35mm solid #111; padding: 1.5mm 2mm; display: flex; align-items: flex-end; gap: 3mm; }
+.check-square { flex: none; }
+.check-square-box { fill: none; stroke: #111; stroke-width: 0.35; }
+.check-square-cross { stroke: #777; stroke-width: 0.18; stroke-dasharray: 2 1.2; }
+.check-square text { fill: #222; font-weight: 700; }
+.draft-check-col { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; justify-content: space-between; height: 51mm; }
+.draft-check-line-row { display: flex; align-items: center; gap: 3mm; }
+.draft-check-line-row .check-line { margin-left: 0; }
+.check-line { margin-left: -6mm; flex: none; }
+.check-line path { fill: none; stroke: #111; stroke-width: 0.25; }
+.check-line text { fill: #111; }
+.draft-title-block { border: 0.35mm solid #111; padding: 1.5mm 2.2mm; display: flex; flex-direction: column; gap: 1mm; font-size: 9pt; color: #111; }
+.tb-row { display: flex; justify-content: space-between; align-items: baseline; gap: 3mm; }
+.tb-main { border-bottom: 0.2mm solid #666; padding-bottom: 0.8mm; font-size: 9pt; }
+.tb-scale { border-top: 0.2mm solid #bbb; padding-top: 0.8mm; font-size: 9pt; color: #111; }
+
+/* CAD wire outlines, centre lines, solder crosses, hatched tape tabs, dimensions and match marks. */
+.draft-wire-edge { fill: none; stroke: #111; stroke-width: 0.24; stroke-linejoin: round; stroke-linecap: round; }
+.draft-wire-center { fill: none; stroke: #767676; stroke-width: 0.14; stroke-dasharray: 2.6 1.1 0.5 1.1; stroke-linecap: round; }
+.draft-center-mark { fill: none; stroke: #444; stroke-width: 0.18; }
+.draft-solder-ring { fill: #fff; stroke: #111; stroke-width: 0.28; }
+.draft-solder-cross { fill: none; stroke: #111; stroke-width: 0.22; }
+.draft-tape-box { fill: #f4f4f4; fill-opacity: 0.55; stroke: #888; stroke-width: 0.18; }
+.draft-tape-hatch { fill: none; stroke: #999; stroke-width: 0.16; }
+.draft-ext { fill: none; stroke: #666; stroke-width: 0.16; }
+.draft-dim { fill: none; stroke: #111; stroke-width: 0.20; }
+.draft-tick { fill: none; stroke: #111; stroke-width: 0.30; }
+.draft-ghost { fill: none; stroke: #b8b8b8; stroke-width: 0.25; stroke-dasharray: 1.8 1.2; }
+.draft-leg { fill: none; stroke: #666; stroke-width: 0.28; stroke-dasharray: 1.6 1.0; }
+.match-mark { fill: none; stroke: #111; stroke-width: 0.28; }
+svg .draft-dim-text { fill: #111; font-weight: 400; }
+svg .draft-piece-num { fill: #111; font-weight: 700; }
+svg .draft-angle { fill: #111; font-weight: 700; }
+svg .draft-label, svg .draft-note { fill: #111; font-weight: 400; }
+svg .draft-make-n { fill: #111; font-weight: 700; }
+
+body.real-size-only .sheet:not(.drafting-sheet) { display: none; }
+#print-real-only[aria-pressed="true"] { background: #000; color: #fff; border-color: #000; }
+
+@media print {
+  body { background: none; }
+  nav, #empty, #error { display: none; }
+  .sheet { margin: 0; box-shadow: none; }
+  body.real-size-only .sheet:not(.drafting-sheet) { display: none !important; }
+}

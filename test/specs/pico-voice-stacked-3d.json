@@ -1,0 +1,251 @@
+{
+ "title": "Pico voice gadget (stacked) — terrace test",
+ "units": "mm",
+ "defaults": {
+  "lead_len_mm": 5,
+  "wire_dia_mm": 0.5,
+  "bend_radius_mm": 2.0
+ },
+ "base": {
+  "plane": "XY",
+  "z_offset": 0
+ },
+ "parts": [
+  {
+   "id": "chg1",
+   "type": "charger",
+   "pos": [
+    -7.2,
+    8.8,
+    0.0
+   ],
+   "rot": [
+    0,
+    0,
+    0
+   ],
+   "label": "USB LiPo charger+boost"
+  },
+  {
+   "id": "pico1",
+   "type": "pico",
+   "pos": [
+    -5.6,
+    7.2,
+    0.0
+   ],
+   "rot": [
+    0,
+    0,
+    0
+   ],
+   "label": "Pico"
+  },
+  {
+   "id": "lcd1",
+   "type": "st7789",
+   "pos": [
+    -2.4,
+    8.8,
+    0.0
+   ],
+   "rot": [
+    0,
+    0,
+    0
+   ],
+   "label": "ST7789 240x240"
+  },
+  {
+   "id": "mic1",
+   "type": "inmp441",
+   "pos": [
+    7.2,
+    -8.8,
+    0.0
+   ],
+   "rot": [
+    0,
+    0,
+    0
+   ],
+   "label": "INMP441 mic"
+  }
+ ],
+ "nets": [
+  {
+   "name": "3v3",
+   "color": "red",
+   "pins": [
+    [
+     "lcd1",
+     "LITE"
+    ],
+    [
+     "lcd1",
+     "VIN"
+    ],
+    [
+     "mic1",
+     "VDD"
+    ],
+    [
+     "pico1",
+     "3V3"
+    ]
+   ]
+  },
+  {
+   "name": "gnd",
+   "color": "black",
+   "pins": [
+    [
+     "chg1",
+     "GND"
+    ],
+    [
+     "lcd1",
+     "GND"
+    ],
+    [
+     "mic1",
+     "GND"
+    ],
+    [
+     "mic1",
+     "L/R"
+    ],
+    [
+     "pico1",
+     "GND1"
+    ]
+   ]
+  },
+  {
+   "name": "n1",
+   "color": "green",
+   "pins": [
+    [
+     "lcd1",
+     "SCK"
+    ],
+    [
+     "pico1",
+     "GP18"
+    ]
+   ]
+  },
+  {
+   "name": "n2",
+   "color": "blue",
+   "pins": [
+    [
+     "lcd1",
+     "MOSI"
+    ],
+    [
+     "pico1",
+     "GP19"
+    ]
+   ]
+  },
+  {
+   "name": "n3",
+   "color": "orange",
+   "pins": [
+    [
+     "lcd1",
+     "TFT_CS"
+    ],
+    [
+     "pico1",
+     "GP17"
+    ]
+   ]
+  },
+  {
+   "name": "n4",
+   "color": "violet",
+   "pins": [
+    [
+     "lcd1",
+     "DC"
+    ],
+    [
+     "pico1",
+     "GP16"
+    ]
+   ]
+  },
+  {
+   "name": "n5",
+   "color": "brown",
+   "pins": [
+    [
+     "lcd1",
+     "RST"
+    ],
+    [
+     "pico1",
+     "GP20"
+    ]
+   ]
+  },
+  {
+   "name": "n6",
+   "color": "green",
+   "pins": [
+    [
+     "mic1",
+     "SCK"
+    ],
+    [
+     "pico1",
+     "GP2"
+    ]
+   ]
+  },
+  {
+   "name": "n7",
+   "color": "blue",
+   "pins": [
+    [
+     "mic1",
+     "WS"
+    ],
+    [
+     "pico1",
+     "GP3"
+    ]
+   ]
+  },
+  {
+   "name": "n8",
+   "color": "orange",
+   "pins": [
+    [
+     "mic1",
+     "SD"
+    ],
+    [
+     "pico1",
+     "GP4"
+    ]
+   ]
+  },
+  {
+   "name": "v5",
+   "color": "red",
+   "pins": [
+    [
+     "chg1",
+     "5V"
+    ],
+    [
+     "pico1",
+     "VSYS"
+    ]
+   ]
+  }
+ ]
+}

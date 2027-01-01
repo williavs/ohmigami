@@ -1,0 +1,374 @@
+{
+ "title": "Pixel art lamp",
+ "units": "mm",
+ "defaults": {
+  "lead_len_mm": 5,
+  "wire_dia_mm": 1,
+  "bend_radius_mm": 2
+ },
+ "base": {
+  "plane": "XY",
+  "z_offset": 0
+ },
+ "parts": [
+  {
+   "id": "bat1",
+   "type": "cell18650-tabs",
+   "pos": [
+    -48.26,
+    -13.97,
+    0
+   ],
+   "rot": [
+    0,
+    0,
+    360
+   ],
+   "label": "18650 tabbed cell",
+   "part_source": "library"
+  },
+  {
+   "id": "fuse_cell",
+   "type": "kc-fuseholder-tr5-littel",
+   "pos": [
+    8.89,
+    -13.97,
+    -8.2
+   ],
+   "rot": [
+    0,
+    0,
+    360
+   ],
+   "label": "Fast TR5 cell fuse",
+   "part_source": "library"
+  },
+  {
+   "id": "chg1",
+   "type": "af-2465-powerboost-1000c",
+   "pos": [
+    41.910000000000004,
+    -16.51,
+    0
+   ],
+   "rot": [
+    0,
+    0,
+    360
+   ],
+   "label": "PowerBoost 1000C",
+   "part_source": "library"
+  },
+  {
+   "id": "ptc1",
+   "type": "kc-ptc-0zre0025ff",
+   "pos": [
+    -1.27,
+    -38.1,
+    -9.2
+   ],
+   "rot": [
+    0,
+    0,
+    360
+   ],
+   "label": "250mA PTC polyfuse",
+   "part_source": "library"
+  },
+  {
+   "id": "sw_pwr",
+   "type": "sf-sw-slide-spdt",
+   "pos": [
+    -25.4,
+    -38.1,
+    0
+   ],
+   "rot": [
+    0,
+    0,
+    360
+   ],
+   "label": "On/off switch",
+   "part_source": "library"
+  },
+  {
+   "id": "pico1",
+   "type": "pico",
+   "pos": [
+    -38.1,
+    31.75,
+    0
+   ],
+   "rot": [
+    0,
+    0,
+    90
+   ],
+   "label": "Pi Pico"
+  },
+  {
+   "id": "mat1",
+   "type": "af-5646-neopixel-5x5",
+   "pos": [
+    11.43,
+    22.86,
+    0
+   ],
+   "rot": [
+    90,
+    0,
+    -90
+   ],
+   "label": "5x5 NeoPixel matrix",
+   "part_source": "library"
+  },
+  {
+   "id": "r_din",
+   "type": "resistor",
+   "pos": [
+    36.83,
+    22.86,
+    0
+   ],
+   "rot": [
+    0,
+    0,
+    360
+   ],
+   "label": "330Ω"
+  },
+  {
+   "id": "enc1",
+   "type": "mb-rotary-ec11e",
+   "pos": [
+    13.97,
+    43.18,
+    0
+   ],
+   "rot": [
+    0,
+    0,
+    360
+   ],
+   "label": "Scene dial",
+   "part_source": "library"
+  }
+ ],
+ "nets": [
+  {
+   "name": "gnd",
+   "color": "black",
+   "pins": [
+    [
+     "bat1",
+     "-"
+    ],
+    [
+     "chg1",
+     "GND"
+    ],
+    [
+     "pico1",
+     "GND5"
+    ],
+    [
+     "mat1",
+     "GND"
+    ],
+    [
+     "enc1",
+     "C"
+    ],
+    [
+     "enc1",
+     "S2"
+    ]
+   ]
+  },
+  {
+   "name": "vbat_raw",
+   "color": "red",
+   "insulated": true,
+   "pins": [
+    [
+     "bat1",
+     "+"
+    ],
+    [
+     "fuse_cell",
+     "1"
+    ]
+   ]
+  },
+  {
+   "name": "vbat_fused",
+   "color": "red",
+   "insulated": true,
+   "pins": [
+    [
+     "fuse_cell",
+     "2"
+    ],
+    [
+     "chg1",
+     "BAT"
+    ]
+   ]
+  },
+  {
+   "name": "v5_boost",
+   "color": "red",
+   "insulated": true,
+   "pins": [
+    [
+     "chg1",
+     "5V"
+    ],
+    [
+     "ptc1",
+     "1"
+    ]
+   ]
+  },
+  {
+   "name": "v5_in",
+   "color": "red",
+   "pins": [
+    [
+     "ptc1",
+     "2"
+    ],
+    [
+     "sw_pwr",
+     "2"
+    ]
+   ]
+  },
+  {
+   "name": "n_gp16",
+   "color": "green",
+   "pins": [
+    [
+     "pico1",
+     "GP16"
+    ],
+    [
+     "r_din",
+     "Pin 0"
+    ]
+   ]
+  },
+  {
+   "name": "n_din",
+   "color": "green",
+   "pins": [
+    [
+     "r_din",
+     "Pin 1"
+    ],
+    [
+     "mat1",
+     "DIN"
+    ]
+   ]
+  },
+  {
+   "name": "n_enca",
+   "color": "blue",
+   "pins": [
+    [
+     "enc1",
+     "A"
+    ],
+    [
+     "pico1",
+     "GP13"
+    ]
+   ]
+  },
+  {
+   "name": "n_encb",
+   "color": "orange",
+   "pins": [
+    [
+     "enc1",
+     "B"
+    ],
+    [
+     "pico1",
+     "GP14"
+    ]
+   ]
+  },
+  {
+   "name": "n_encsw",
+   "color": "violet",
+   "pins": [
+    [
+     "enc1",
+     "S1"
+    ],
+    [
+     "pico1",
+     "GP15"
+    ]
+   ]
+  },
+  {
+   "name": "v5",
+   "color": "red",
+   "pins": [
+    [
+     "sw_pwr",
+     "1"
+    ],
+    [
+     "pico1",
+     "VSYS"
+    ],
+    [
+     "mat1",
+     "5V"
+    ]
+   ]
+  }
+ ],
+ "power": {
+  "supply": "18650-protected-5v",
+  "voltage_v": 5,
+  "supply_limited": true,
+  "supply_limit_note": "Protected 18650 battery supply (holder, fast fuse, PowerBoost 1000C, and resettable fuse): sleeve the three wires before the output fuse, check for shorts first, and fit the cell last.",
+  "net_voltages": {
+   "gnd": 0,
+   "vbat_raw": 3.7,
+   "vbat_fused": 3.7,
+   "v5_boost": 5.2,
+   "v5_in": 5,
+   "v5": 5,
+   "n_gp16": 3.3,
+   "n_enca": 3.3,
+   "n_encb": 3.3,
+   "n_encsw": 3.3
+  },
+  "known_draw_ma": 166,
+  "unknown_draw_parts": []
+ },
+ "description": "Turn and click the rotary dial to cycle 25-pixel colour scenes on a 5x5 matrix.",
+ "config": {
+  "placed": true,
+  "style": "minimal"
+ },
+ "library": {
+  "format": "wire-studio-library-v1",
+  "note": "Parts marked part_source: \"library\" come from the built-in parts library.",
+  "parts": [
+   "af-2465-powerboost-1000c",
+   "af-5646-neopixel-5x5",
+   "cell18650-tabs",
+   "kc-fuseholder-tr5-littel",
+   "kc-ptc-0zre0025ff",
+   "mb-rotary-ec11e",
+   "sf-sw-slide-spdt"
+  ]
+ }
+}

@@ -1,0 +1,367 @@
+{
+ "title": "Dimmer LED bar",
+ "units": "mm",
+ "defaults": {
+  "lead_len_mm": 5,
+  "wire_dia_mm": 1,
+  "bend_radius_mm": 2
+ },
+ "base": {
+  "plane": "XY",
+  "z_offset": 0
+ },
+ "parts": [
+  {
+   "id": "usb1",
+   "type": "af-4090-usbc-breakout",
+   "pos": [
+    -31.75,
+    -20.32,
+    0
+   ],
+   "rot": [
+    0,
+    0,
+    360
+   ],
+   "label": "USB-C 5V in",
+   "part_source": "library"
+  },
+  {
+   "id": "fuse1",
+   "type": "kc-fuseholder-tr5-littel",
+   "pos": [
+    -31.75,
+    6.35,
+    0
+   ],
+   "rot": [
+    0,
+    0,
+    360
+   ],
+   "label": "500mA TR5 fuse",
+   "part_source": "library"
+  },
+  {
+   "id": "sw_pwr",
+   "type": "sf-sw-slide-spdt",
+   "pos": [
+    -31.75,
+    25.4,
+    0
+   ],
+   "rot": [
+    0,
+    0,
+    360
+   ],
+   "label": "On/off switch",
+   "part_source": "library"
+  },
+  {
+   "id": "pot1",
+   "type": "kc-bourns-3386w-horizont",
+   "pos": [
+    13.97,
+    17.78,
+    0
+   ],
+   "rot": [
+    0,
+    0,
+    360
+   ],
+   "label": "10k dimmer knob",
+   "part_source": "library"
+  },
+  {
+   "id": "q1",
+   "type": "kc-to-92-inline-wide",
+   "pos": [
+    17.78,
+    -15.24,
+    0
+   ],
+   "rot": [
+    0,
+    0,
+    360
+   ],
+   "label": "2N2222 dimmer",
+   "part_source": "library"
+  },
+  {
+   "id": "r1",
+   "type": "resistor",
+   "pos": [
+    3.81,
+    -16.51,
+    0
+   ],
+   "rot": [
+    0,
+    0,
+    360
+   ],
+   "label": "330Ω"
+  },
+  {
+   "id": "d1",
+   "type": "led",
+   "pos": [
+    -3.81,
+    16.51,
+    0
+   ],
+   "rot": [
+    0,
+    0,
+    90
+   ],
+   "label": "LED red"
+  },
+  {
+   "id": "r2",
+   "type": "resistor",
+   "pos": [
+    12.7,
+    1.27,
+    0
+   ],
+   "rot": [
+    0,
+    0,
+    360
+   ],
+   "label": "220Ω"
+  },
+  {
+   "id": "d2",
+   "type": "led",
+   "pos": [
+    27.94,
+    2.54,
+    0
+   ],
+   "rot": [
+    0,
+    0,
+    270
+   ],
+   "label": "LED yellow"
+  },
+  {
+   "id": "r3",
+   "type": "resistor",
+   "pos": [
+    31.75,
+    -15.24,
+    0
+   ],
+   "rot": [
+    0,
+    0,
+    180
+   ],
+   "label": "220Ω"
+  },
+  {
+   "id": "d3",
+   "type": "led",
+   "pos": [
+    -2.54,
+    1.27,
+    0
+   ],
+   "rot": [
+    0,
+    0,
+    270
+   ],
+   "label": "LED green"
+  }
+ ],
+ "nets": [
+  {
+   "name": "gnd",
+   "color": "black",
+   "pins": [
+    [
+     "usb1",
+     "GND"
+    ],
+    [
+     "pot1",
+     "1"
+    ],
+    [
+     "d1",
+     "cathode"
+    ],
+    [
+     "d2",
+     "cathode"
+    ],
+    [
+     "d3",
+     "cathode"
+    ]
+   ]
+  },
+  {
+   "name": "vbus_in",
+   "color": "red",
+   "insulated": true,
+   "pins": [
+    [
+     "usb1",
+     "VBUS"
+    ],
+    [
+     "fuse1",
+     "1"
+    ]
+   ]
+  },
+  {
+   "name": "v5_in",
+   "color": "red",
+   "pins": [
+    [
+     "fuse1",
+     "2"
+    ],
+    [
+     "sw_pwr",
+     "2"
+    ]
+   ]
+  },
+  {
+   "name": "n_base",
+   "color": "violet",
+   "pins": [
+    [
+     "pot1",
+     "2"
+    ],
+    [
+     "q1",
+     "2"
+    ]
+   ]
+  },
+  {
+   "name": "n_led1",
+   "color": "orange",
+   "pins": [
+    [
+     "r1",
+     "Pin 1"
+    ],
+    [
+     "d1",
+     "anode"
+    ]
+   ]
+  },
+  {
+   "name": "n_led2",
+   "color": "yellow",
+   "pins": [
+    [
+     "r2",
+     "Pin 1"
+    ],
+    [
+     "d2",
+     "anode"
+    ]
+   ]
+  },
+  {
+   "name": "n_led3",
+   "color": "green",
+   "pins": [
+    [
+     "r3",
+     "Pin 1"
+    ],
+    [
+     "d3",
+     "anode"
+    ]
+   ]
+  },
+  {
+   "name": "n_dim",
+   "color": "orange",
+   "pins": [
+    [
+     "q1",
+     "1"
+    ],
+    [
+     "r1",
+     "Pin 0"
+    ],
+    [
+     "r2",
+     "Pin 0"
+    ],
+    [
+     "r3",
+     "Pin 0"
+    ]
+   ]
+  },
+  {
+   "name": "v5",
+   "color": "red",
+   "pins": [
+    [
+     "sw_pwr",
+     "1"
+    ],
+    [
+     "pot1",
+     "3"
+    ],
+    [
+     "q1",
+     "3"
+    ]
+   ]
+  }
+ ],
+ "power": {
+  "supply": "usb-5v-limited",
+  "voltage_v": 5,
+  "supply_limited": true,
+  "supply_limit_note": "USB-C 5 V socket limited by a 500 mA fast-acting TR5 fuse before the slide switch. Fit the fuse and sleeve the short VBUS-to-fuse wire.",
+  "net_voltages": {
+   "gnd": 0,
+   "vbus_in": 5,
+   "v5_in": 5,
+   "v5": 5
+  },
+  "known_draw_ma": 29.52,
+  "unknown_draw_parts": []
+ },
+ "config": {
+  "placed": true,
+  "style": "minimal"
+ },
+ "library": {
+  "format": "wire-studio-library-v1",
+  "note": "Parts marked part_source: \"library\" come from public/lib/index.json and are not known to the Python harness.",
+  "parts": [
+   "af-4090-usbc-breakout",
+   "kc-bourns-3386w-horizont",
+   "kc-fuseholder-tr5-littel",
+   "kc-to-92-inline-wide",
+   "sf-sw-slide-spdt"
+  ]
+ }
+}

@@ -1,0 +1,208 @@
+{
+ "title": "Pico screen and button",
+ "units": "mm",
+ "defaults": {
+  "lead_len_mm": 5,
+  "wire_dia_mm": 1,
+  "bend_radius_mm": 2
+ },
+ "base": {
+  "plane": "XY",
+  "z_offset": 0
+ },
+ "parts": [
+  {
+   "id": "pico1",
+   "type": "pico",
+   "pos": [
+    0,
+    17.78,
+    0
+   ],
+   "rot": [
+    0,
+    0,
+    270
+   ],
+   "label": "Pi Pico"
+  },
+  {
+   "id": "lcd1",
+   "type": "st7789",
+   "pos": [
+    -6.35,
+    -15.24,
+    0
+   ],
+   "rot": [
+    90,
+    0,
+    -90
+   ],
+   "label": "ST7789 240x240"
+  },
+  {
+   "id": "sw1",
+   "type": "kc-sw-push-6mm",
+   "pos": [
+    6.35,
+    -3.81,
+    0
+   ],
+   "rot": [
+    0,
+    0,
+    360
+   ],
+   "label": "Mode button",
+   "part_source": "library"
+  }
+ ],
+ "nets": [
+  {
+   "name": "gnd",
+   "color": "black",
+   "pins": [
+    [
+     "lcd1",
+     "GND"
+    ],
+    [
+     "sw1",
+     "2"
+    ],
+    [
+     "pico1",
+     "GND1"
+    ]
+   ]
+  },
+  {
+   "name": "3v3",
+   "color": "red",
+   "insulated": true,
+   "pins": [
+    [
+     "lcd1",
+     "LITE"
+    ],
+    [
+     "lcd1",
+     "VIN"
+    ],
+    [
+     "pico1",
+     "3V3"
+    ]
+   ]
+  },
+  {
+   "name": "n_sck",
+   "color": "green",
+   "pins": [
+    [
+     "lcd1",
+     "SCK"
+    ],
+    [
+     "pico1",
+     "GP18"
+    ]
+   ]
+  },
+  {
+   "name": "n_mosi",
+   "color": "blue",
+   "pins": [
+    [
+     "lcd1",
+     "MOSI"
+    ],
+    [
+     "pico1",
+     "GP19"
+    ]
+   ]
+  },
+  {
+   "name": "n_cs",
+   "color": "orange",
+   "pins": [
+    [
+     "lcd1",
+     "TFT_CS"
+    ],
+    [
+     "pico1",
+     "GP17"
+    ]
+   ]
+  },
+  {
+   "name": "n_dc",
+   "color": "violet",
+   "pins": [
+    [
+     "lcd1",
+     "DC"
+    ],
+    [
+     "pico1",
+     "GP16"
+    ]
+   ]
+  },
+  {
+   "name": "n_rst",
+   "color": "brown",
+   "pins": [
+    [
+     "lcd1",
+     "RST"
+    ],
+    [
+     "pico1",
+     "GP20"
+    ]
+   ]
+  },
+  {
+   "name": "n_btn",
+   "color": "yellow",
+   "pins": [
+    [
+     "sw1",
+     "1"
+    ],
+    [
+     "pico1",
+     "GP15"
+    ]
+   ]
+  }
+ ],
+ "power": {
+  "supply": "usb-5v",
+  "voltage_v": 5,
+  "supply_limited": false,
+  "supply_limit_note": "Powered through the board's own USB plug (5 V, up to 500 mA on the board).",
+  "net_voltages": {
+   "gnd": 0,
+   "3v3": 3.3,
+   "n_btn": 3.3
+  },
+  "known_draw_ma": 80,
+  "unknown_draw_parts": []
+ },
+ "config": {
+  "placed": true,
+  "style": "minimal"
+ },
+ "library": {
+  "format": "wire-studio-library-v1",
+  "note": "Parts marked part_source: \"library\" come from public/lib/index.json and are not known to the Python harness.",
+  "parts": [
+   "kc-sw-push-6mm"
+  ]
+ }
+}

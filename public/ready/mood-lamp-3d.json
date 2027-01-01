@@ -1,0 +1,578 @@
+{
+ "title": "RGB mood lamp",
+ "units": "mm",
+ "defaults": {
+  "lead_len_mm": 5,
+  "wire_dia_mm": 1,
+  "bend_radius_mm": 2
+ },
+ "base": {
+  "plane": "XY",
+  "z_offset": 0
+ },
+ "parts": [
+  {
+   "id": "bat1",
+   "type": "cell18650-tabs",
+   "pos": [
+    -2.54,
+    -60.96,
+    0
+   ],
+   "rot": [
+    0,
+    0,
+    180
+   ],
+   "label": "18650 tabbed cell",
+   "part_source": "library"
+  },
+  {
+   "id": "fuse_cell",
+   "type": "kc-fuseholder-tr5-littel",
+   "pos": [
+    25.4,
+    -25.4,
+    0
+   ],
+   "rot": [
+    0,
+    0,
+    360
+   ],
+   "label": "Fast TR5 cell fuse",
+   "part_source": "library"
+  },
+  {
+   "id": "chg1",
+   "type": "af-2465-powerboost-1000c",
+   "pos": [
+    -2.54,
+    -25.4,
+    0
+   ],
+   "rot": [
+    0,
+    0,
+    180
+   ],
+   "label": "PowerBoost 1000C",
+   "part_source": "library"
+  },
+  {
+   "id": "ptc1",
+   "type": "kc-ptc-0zre0025ff",
+   "pos": [
+    -22.86,
+    -25.4,
+    0
+   ],
+   "rot": [
+    0,
+    0,
+    360
+   ],
+   "label": "250mA PTC polyfuse",
+   "part_source": "library"
+  },
+  {
+   "id": "sw_pwr",
+   "type": "sf-sw-slide-spdt",
+   "pos": [
+    -38.1,
+    -25.4,
+    0
+   ],
+   "rot": [
+    0,
+    0,
+    360
+   ],
+   "label": "On/off switch",
+   "part_source": "library"
+  },
+  {
+   "id": "b1_pot",
+   "type": "kc-bourns-3386w-horizont",
+   "pos": [
+    -15.24,
+    -10.16,
+    0
+   ],
+   "rot": [
+    0,
+    0,
+    360
+   ],
+   "label": "10k red knob",
+   "part_source": "library"
+  },
+  {
+   "id": "b1_q",
+   "type": "kc-to-92-inline-wide",
+   "pos": [
+    -15.24,
+    5.08,
+    0
+   ],
+   "rot": [
+    0,
+    0,
+    360
+   ],
+   "label": "2N2222 red",
+   "part_source": "library"
+  },
+  {
+   "id": "b1_r",
+   "type": "resistor",
+   "pos": [
+    -15.24,
+    15.24,
+    0
+   ],
+   "rot": [
+    0,
+    0,
+    360
+   ],
+   "label": "330Ω"
+  },
+  {
+   "id": "b1_d",
+   "type": "kc-led-d10-0mm",
+   "pos": [
+    -15.24,
+    27.94,
+    0
+   ],
+   "rot": [
+    0,
+    0,
+    270
+   ],
+   "label": "LED red",
+   "part_source": "library"
+  },
+  {
+   "id": "b2_pot",
+   "type": "kc-bourns-3386w-horizont",
+   "pos": [
+    0,
+    -10.16,
+    0
+   ],
+   "rot": [
+    0,
+    0,
+    360
+   ],
+   "label": "10k green knob",
+   "part_source": "library"
+  },
+  {
+   "id": "b2_q",
+   "type": "kc-to-92-inline-wide",
+   "pos": [
+    0,
+    5.08,
+    0
+   ],
+   "rot": [
+    0,
+    0,
+    360
+   ],
+   "label": "2N2222 green",
+   "part_source": "library"
+  },
+  {
+   "id": "b2_r",
+   "type": "resistor",
+   "pos": [
+    0,
+    15.24,
+    0
+   ],
+   "rot": [
+    0,
+    0,
+    360
+   ],
+   "label": "220Ω"
+  },
+  {
+   "id": "b2_d",
+   "type": "kc-led-d10-0mm",
+   "pos": [
+    0,
+    27.94,
+    0
+   ],
+   "rot": [
+    0,
+    0,
+    270
+   ],
+   "label": "LED green",
+   "part_source": "library"
+  },
+  {
+   "id": "b3_pot",
+   "type": "kc-bourns-3386w-horizont",
+   "pos": [
+    15.24,
+    -10.16,
+    0
+   ],
+   "rot": [
+    0,
+    0,
+    360
+   ],
+   "label": "10k blue knob",
+   "part_source": "library"
+  },
+  {
+   "id": "b3_q",
+   "type": "kc-to-92-inline-wide",
+   "pos": [
+    15.24,
+    5.08,
+    0
+   ],
+   "rot": [
+    0,
+    0,
+    360
+   ],
+   "label": "2N2222 blue",
+   "part_source": "library"
+  },
+  {
+   "id": "b3_r",
+   "type": "resistor",
+   "pos": [
+    15.24,
+    15.24,
+    0
+   ],
+   "rot": [
+    0,
+    0,
+    360
+   ],
+   "label": "150Ω"
+  },
+  {
+   "id": "b3_d",
+   "type": "kc-led-d10-0mm",
+   "pos": [
+    15.24,
+    27.94,
+    0
+   ],
+   "rot": [
+    0,
+    0,
+    270
+   ],
+   "label": "LED blue",
+   "part_source": "library"
+  }
+ ],
+ "nets": [
+  {
+   "name": "gnd",
+   "color": "black",
+   "pins": [
+    [
+     "bat1",
+     "-"
+    ],
+    [
+     "chg1",
+     "GND"
+    ],
+    [
+     "b1_pot",
+     "1"
+    ],
+    [
+     "b1_d",
+     "K"
+    ],
+    [
+     "b2_pot",
+     "1"
+    ],
+    [
+     "b2_d",
+     "K"
+    ],
+    [
+     "b3_pot",
+     "1"
+    ],
+    [
+     "b3_d",
+     "K"
+    ]
+   ]
+  },
+  {
+   "name": "vbat_raw",
+   "color": "red",
+   "insulated": true,
+   "pins": [
+    [
+     "bat1",
+     "+"
+    ],
+    [
+     "fuse_cell",
+     "1"
+    ]
+   ]
+  },
+  {
+   "name": "vbat_fused",
+   "color": "red",
+   "insulated": true,
+   "pins": [
+    [
+     "fuse_cell",
+     "2"
+    ],
+    [
+     "chg1",
+     "BAT"
+    ]
+   ]
+  },
+  {
+   "name": "v5_boost",
+   "color": "red",
+   "insulated": true,
+   "pins": [
+    [
+     "chg1",
+     "5V"
+    ],
+    [
+     "ptc1",
+     "1"
+    ]
+   ]
+  },
+  {
+   "name": "v5_in",
+   "color": "red",
+   "pins": [
+    [
+     "ptc1",
+     "2"
+    ],
+    [
+     "sw_pwr",
+     "2"
+    ]
+   ]
+  },
+  {
+   "name": "b1_base",
+   "color": "red",
+   "pins": [
+    [
+     "b1_pot",
+     "2"
+    ],
+    [
+     "b1_q",
+     "2"
+    ]
+   ]
+  },
+  {
+   "name": "b1_emit",
+   "color": "red",
+   "pins": [
+    [
+     "b1_q",
+     "1"
+    ],
+    [
+     "b1_r",
+     "Pin 0"
+    ]
+   ]
+  },
+  {
+   "name": "b1_led",
+   "color": "red",
+   "pins": [
+    [
+     "b1_r",
+     "Pin 1"
+    ],
+    [
+     "b1_d",
+     "A"
+    ]
+   ]
+  },
+  {
+   "name": "b2_base",
+   "color": "green",
+   "pins": [
+    [
+     "b2_pot",
+     "2"
+    ],
+    [
+     "b2_q",
+     "2"
+    ]
+   ]
+  },
+  {
+   "name": "b2_emit",
+   "color": "green",
+   "pins": [
+    [
+     "b2_q",
+     "1"
+    ],
+    [
+     "b2_r",
+     "Pin 0"
+    ]
+   ]
+  },
+  {
+   "name": "b2_led",
+   "color": "green",
+   "pins": [
+    [
+     "b2_r",
+     "Pin 1"
+    ],
+    [
+     "b2_d",
+     "A"
+    ]
+   ]
+  },
+  {
+   "name": "b3_base",
+   "color": "blue",
+   "pins": [
+    [
+     "b3_pot",
+     "2"
+    ],
+    [
+     "b3_q",
+     "2"
+    ]
+   ]
+  },
+  {
+   "name": "b3_emit",
+   "color": "blue",
+   "pins": [
+    [
+     "b3_q",
+     "1"
+    ],
+    [
+     "b3_r",
+     "Pin 0"
+    ]
+   ]
+  },
+  {
+   "name": "b3_led",
+   "color": "blue",
+   "pins": [
+    [
+     "b3_r",
+     "Pin 1"
+    ],
+    [
+     "b3_d",
+     "A"
+    ]
+   ]
+  },
+  {
+   "name": "v5",
+   "color": "red",
+   "pins": [
+    [
+     "sw_pwr",
+     "1"
+    ],
+    [
+     "b1_pot",
+     "3"
+    ],
+    [
+     "b1_q",
+     "3"
+    ],
+    [
+     "b2_pot",
+     "3"
+    ],
+    [
+     "b2_q",
+     "3"
+    ],
+    [
+     "b3_pot",
+     "3"
+    ],
+    [
+     "b3_q",
+     "3"
+    ]
+   ]
+  }
+ ],
+ "power": {
+  "supply": "18650-protected-5v",
+  "voltage_v": 5,
+  "supply_limited": true,
+  "supply_limit_note": "Protected 18650 battery supply (holder, fast fuse, PowerBoost 1000C, and resettable fuse): sleeve the three wires before the output fuse, check for shorts first, and fit the cell last.",
+  "net_voltages": {
+   "gnd": 0,
+   "vbat_raw": 3.7,
+   "vbat_fused": 3.7,
+   "v5_boost": 5.2,
+   "v5_in": 5,
+   "v5": 5
+  },
+  "known_draw_ma": 34.18,
+  "unknown_draw_parts": []
+ },
+ "config": {
+  "placed": true,
+  "style": "minimal"
+ },
+ "description": "Turn three knobs to mix red, green, and blue light into any colour.",
+ "library": {
+  "format": "wire-studio-library-v1",
+  "note": "Parts marked part_source: \"library\" come from the built-in parts library.",
+  "parts": [
+   "af-2465-powerboost-1000c",
+   "cell18650-tabs",
+   "kc-bourns-3386w-horizont",
+   "kc-fuseholder-tr5-littel",
+   "kc-led-d10-0mm",
+   "kc-ptc-0zre0025ff",
+   "kc-to-92-inline-wide",
+   "sf-sw-slide-spdt"
+  ]
+ }
+}

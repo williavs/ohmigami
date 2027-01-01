@@ -1,0 +1,724 @@
+{
+ "title": "Electronic dice",
+ "units": "mm",
+ "defaults": {
+  "lead_len_mm": 5,
+  "wire_dia_mm": 1,
+  "bend_radius_mm": 2
+ },
+ "base": {
+  "plane": "XY",
+  "z_offset": 0
+ },
+ "parts": [
+  {
+   "id": "bat1",
+   "type": "cell18650-tabs",
+   "pos": [
+    -73.66,
+    -8.89,
+    0
+   ],
+   "rot": [
+    0,
+    0,
+    360
+   ],
+   "label": "18650 tabbed cell",
+   "part_source": "library"
+  },
+  {
+   "id": "fuse_cell",
+   "type": "kc-fuseholder-tr5-littel",
+   "pos": [
+    -74.93,
+    13.97,
+    -8.2
+   ],
+   "rot": [
+    0,
+    0,
+    360
+   ],
+   "label": "Fast TR5 cell fuse",
+   "part_source": "library"
+  },
+  {
+   "id": "chg1",
+   "type": "af-2465-powerboost-1000c",
+   "pos": [
+    -74.93,
+    38.1,
+    0
+   ],
+   "rot": [
+    0,
+    0,
+    360
+   ],
+   "label": "PowerBoost 1000C",
+   "part_source": "library"
+  },
+  {
+   "id": "ptc1",
+   "type": "kc-ptc-0zre0025ff",
+   "pos": [
+    -129.54,
+    22.86,
+    -9.2
+   ],
+   "rot": [
+    0,
+    0,
+    360
+   ],
+   "label": "250mA PTC polyfuse",
+   "part_source": "library"
+  },
+  {
+   "id": "sw_pwr",
+   "type": "sf-sw-slide-spdt",
+   "pos": [
+    -130.81,
+    8.89,
+    0
+   ],
+   "rot": [
+    0,
+    0,
+    360
+   ],
+   "label": "On/off switch",
+   "part_source": "library"
+  },
+  {
+   "id": "mcu",
+   "type": "pico",
+   "pos": [
+    30.48,
+    24.13,
+    0
+   ],
+   "rot": [
+    0,
+    0,
+    270
+   ],
+   "label": "Pi Pico"
+  },
+  {
+   "id": "sw1",
+   "type": "kc-sw-push-6mm",
+   "pos": [
+    30.48,
+    52.07,
+    0
+   ],
+   "rot": [
+    0,
+    0,
+    360
+   ],
+   "label": "Roll button",
+   "part_source": "library"
+  },
+  {
+   "id": "r1",
+   "type": "resistor",
+   "pos": [
+    -16.51,
+    -20.32,
+    0
+   ],
+   "rot": [
+    0,
+    0,
+    360
+   ],
+   "label": "220Ω"
+  },
+  {
+   "id": "d1",
+   "type": "led",
+   "pos": [
+    -16.51,
+    -2.54,
+    0
+   ],
+   "rot": [
+    0,
+    0,
+    180
+   ],
+   "label": "LED red"
+  },
+  {
+   "id": "r2",
+   "type": "resistor",
+   "pos": [
+    -1.27,
+    -17.78,
+    0
+   ],
+   "rot": [
+    0,
+    0,
+    90
+   ],
+   "label": "220Ω"
+  },
+  {
+   "id": "d2",
+   "type": "led",
+   "pos": [
+    -1.27,
+    -2.54,
+    0
+   ],
+   "rot": [
+    0,
+    0,
+    90
+   ],
+   "label": "LED red"
+  },
+  {
+   "id": "r3",
+   "type": "resistor",
+   "pos": [
+    16.51,
+    -16.51,
+    0
+   ],
+   "rot": [
+    0,
+    0,
+    270
+   ],
+   "label": "220Ω"
+  },
+  {
+   "id": "d3",
+   "type": "led",
+   "pos": [
+    15.24,
+    -2.54,
+    0
+   ],
+   "rot": [
+    0,
+    0,
+    90
+   ],
+   "label": "LED red"
+  },
+  {
+   "id": "r4",
+   "type": "resistor",
+   "pos": [
+    31.75,
+    -19.05,
+    0
+   ],
+   "rot": [
+    0,
+    0,
+    180
+   ],
+   "label": "220Ω"
+  },
+  {
+   "id": "d4",
+   "type": "led",
+   "pos": [
+    30.48,
+    -2.54,
+    0
+   ],
+   "rot": [
+    0,
+    0,
+    270
+   ],
+   "label": "LED red"
+  },
+  {
+   "id": "r5",
+   "type": "resistor",
+   "pos": [
+    44.45,
+    -19.05,
+    0
+   ],
+   "rot": [
+    0,
+    0,
+    360
+   ],
+   "label": "220Ω"
+  },
+  {
+   "id": "d5",
+   "type": "led",
+   "pos": [
+    46.99,
+    -2.54,
+    0
+   ],
+   "rot": [
+    0,
+    0,
+    270
+   ],
+   "label": "LED red"
+  },
+  {
+   "id": "r6",
+   "type": "resistor",
+   "pos": [
+    59.69,
+    -17.78,
+    0
+   ],
+   "rot": [
+    0,
+    0,
+    90
+   ],
+   "label": "220Ω"
+  },
+  {
+   "id": "d6",
+   "type": "led",
+   "pos": [
+    62.230000000000004,
+    -3.81,
+    0
+   ],
+   "rot": [
+    0,
+    0,
+    360
+   ],
+   "label": "LED red"
+  },
+  {
+   "id": "r7",
+   "type": "resistor",
+   "pos": [
+    78.74,
+    -17.78,
+    0
+   ],
+   "rot": [
+    0,
+    0,
+    90
+   ],
+   "label": "220Ω"
+  },
+  {
+   "id": "d7",
+   "type": "led",
+   "pos": [
+    77.47,
+    -3.81,
+    0
+   ],
+   "rot": [
+    0,
+    0,
+    180
+   ],
+   "label": "LED red"
+  }
+ ],
+ "nets": [
+  {
+   "name": "gnd",
+   "color": "black",
+   "pins": [
+    [
+     "bat1",
+     "-"
+    ],
+    [
+     "chg1",
+     "GND"
+    ],
+    [
+     "mcu",
+     "GND5"
+    ],
+    [
+     "sw1",
+     "2"
+    ]
+   ]
+  },
+  {
+   "name": "vbat_raw",
+   "color": "red",
+   "insulated": true,
+   "pins": [
+    [
+     "bat1",
+     "+"
+    ],
+    [
+     "fuse_cell",
+     "1"
+    ]
+   ]
+  },
+  {
+   "name": "vbat_fused",
+   "color": "red",
+   "insulated": true,
+   "pins": [
+    [
+     "fuse_cell",
+     "2"
+    ],
+    [
+     "chg1",
+     "BAT"
+    ]
+   ]
+  },
+  {
+   "name": "v5_boost",
+   "color": "red",
+   "insulated": true,
+   "pins": [
+    [
+     "chg1",
+     "5V"
+    ],
+    [
+     "ptc1",
+     "1"
+    ]
+   ]
+  },
+  {
+   "name": "v5_in",
+   "color": "red",
+   "pins": [
+    [
+     "ptc1",
+     "2"
+    ],
+    [
+     "sw_pwr",
+     "2"
+    ]
+   ]
+  },
+  {
+   "name": "3v3",
+   "color": "red",
+   "insulated": true,
+   "pins": [
+    [
+     "mcu",
+     "3V3"
+    ],
+    [
+     "r1",
+     "Pin 0"
+    ],
+    [
+     "r2",
+     "Pin 0"
+    ],
+    [
+     "r3",
+     "Pin 0"
+    ],
+    [
+     "r4",
+     "Pin 0"
+    ],
+    [
+     "r5",
+     "Pin 0"
+    ],
+    [
+     "r6",
+     "Pin 0"
+    ],
+    [
+     "r7",
+     "Pin 0"
+    ]
+   ]
+  },
+  {
+   "name": "n_btn",
+   "color": "violet",
+   "pins": [
+    [
+     "mcu",
+     "GP15"
+    ],
+    [
+     "sw1",
+     "1"
+    ]
+   ]
+  },
+  {
+   "name": "n_pip1a",
+   "color": "red",
+   "pins": [
+    [
+     "r1",
+     "Pin 1"
+    ],
+    [
+     "d1",
+     "anode"
+    ]
+   ]
+  },
+  {
+   "name": "n_pip1b",
+   "color": "red",
+   "pins": [
+    [
+     "d1",
+     "cathode"
+    ],
+    [
+     "mcu",
+     "GP16"
+    ]
+   ]
+  },
+  {
+   "name": "n_pip2a",
+   "color": "red",
+   "pins": [
+    [
+     "r2",
+     "Pin 1"
+    ],
+    [
+     "d2",
+     "anode"
+    ]
+   ]
+  },
+  {
+   "name": "n_pip2b",
+   "color": "red",
+   "pins": [
+    [
+     "d2",
+     "cathode"
+    ],
+    [
+     "mcu",
+     "GP17"
+    ]
+   ]
+  },
+  {
+   "name": "n_pip3a",
+   "color": "red",
+   "pins": [
+    [
+     "r3",
+     "Pin 1"
+    ],
+    [
+     "d3",
+     "anode"
+    ]
+   ]
+  },
+  {
+   "name": "n_pip3b",
+   "color": "red",
+   "pins": [
+    [
+     "d3",
+     "cathode"
+    ],
+    [
+     "mcu",
+     "GP18"
+    ]
+   ]
+  },
+  {
+   "name": "n_pip4a",
+   "color": "red",
+   "pins": [
+    [
+     "r4",
+     "Pin 1"
+    ],
+    [
+     "d4",
+     "anode"
+    ]
+   ]
+  },
+  {
+   "name": "n_pip4b",
+   "color": "red",
+   "pins": [
+    [
+     "d4",
+     "cathode"
+    ],
+    [
+     "mcu",
+     "GP19"
+    ]
+   ]
+  },
+  {
+   "name": "n_pip5a",
+   "color": "red",
+   "pins": [
+    [
+     "r5",
+     "Pin 1"
+    ],
+    [
+     "d5",
+     "anode"
+    ]
+   ]
+  },
+  {
+   "name": "n_pip5b",
+   "color": "red",
+   "pins": [
+    [
+     "d5",
+     "cathode"
+    ],
+    [
+     "mcu",
+     "GP20"
+    ]
+   ]
+  },
+  {
+   "name": "n_pip6a",
+   "color": "red",
+   "pins": [
+    [
+     "r6",
+     "Pin 1"
+    ],
+    [
+     "d6",
+     "anode"
+    ]
+   ]
+  },
+  {
+   "name": "n_pip6b",
+   "color": "red",
+   "pins": [
+    [
+     "d6",
+     "cathode"
+    ],
+    [
+     "mcu",
+     "GP21"
+    ]
+   ]
+  },
+  {
+   "name": "n_pip7a",
+   "color": "red",
+   "pins": [
+    [
+     "r7",
+     "Pin 1"
+    ],
+    [
+     "d7",
+     "anode"
+    ]
+   ]
+  },
+  {
+   "name": "n_pip7b",
+   "color": "red",
+   "pins": [
+    [
+     "d7",
+     "cathode"
+    ],
+    [
+     "mcu",
+     "GP22"
+    ]
+   ]
+  },
+  {
+   "name": "v5",
+   "color": "red",
+   "pins": [
+    [
+     "sw_pwr",
+     "1"
+    ],
+    [
+     "mcu",
+     "VSYS"
+    ]
+   ]
+  }
+ ],
+ "power": {
+  "supply": "18650-protected-5v",
+  "voltage_v": 5,
+  "supply_limited": true,
+  "supply_limit_note": "Protected 18650 battery supply (holder, fast fuse, PowerBoost 1000C, and resettable fuse): sleeve the three wires before the output fuse, check for shorts first, and fit the cell last.",
+  "net_voltages": {
+   "gnd": 0,
+   "vbat_raw": 3.7,
+   "vbat_fused": 3.7,
+   "v5_boost": 5.2,
+   "v5_in": 5,
+   "v5": 5,
+   "3v3": 3.3,
+   "n_btn": 3.3,
+   "n_pip1b": 3.3,
+   "n_pip2b": 3.3,
+   "n_pip3b": 3.3,
+   "n_pip4b": 3.3,
+   "n_pip5b": 3.3,
+   "n_pip6b": 3.3,
+   "n_pip7b": 3.3
+  },
+  "known_draw_ma": 86,
+  "unknown_draw_parts": []
+ },
+ "config": {
+  "placed": true,
+  "style": "minimal"
+ },
+ "description": "Press to roll seven red LEDs in a die face until they settle on 1 to 6.",
+ "library": {
+  "format": "wire-studio-library-v1",
+  "note": "Parts marked part_source: \"library\" come from the built-in parts library.",
+  "parts": [
+   "af-2465-powerboost-1000c",
+   "cell18650-tabs",
+   "kc-fuseholder-tr5-littel",
+   "kc-ptc-0zre0025ff",
+   "kc-sw-push-6mm",
+   "sf-sw-slide-spdt"
+  ]
+ }
+}

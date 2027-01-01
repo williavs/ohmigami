@@ -1,0 +1,333 @@
+{
+  "title": "Flapping-Wing Brass Bird (128 mm)",
+  "defaults": {
+    "wire_dia_mm": 1,
+    "lead_len_mm": 5
+  },
+  "config": {
+    "placed": true,
+    "style": "minimal"
+  },
+  "library": {
+    "format": "wire-studio-library-v1",
+    "note": "Uses verified real-STEP parts from public/lib/index.json.",
+    "parts": [
+      "cell18650-tabs",
+      "kc-fuseholder-tr5-littel",
+      "kc-r-axial-din0414-l11-9",
+      "n20-gearmotor",
+      "pwm-speed-board-1803bk",
+      "sf-sw-slide-spdt"
+    ]
+  },
+  "parts": [
+    {
+      "id": "m1",
+      "type": "n20-gearmotor",
+      "pos": [
+        0,
+        49,
+        22
+      ],
+      "rot": [
+        90,
+        0,
+        0
+      ],
+      "label": "Pololu #1095 250:1 LP 6V N20 gearmotor",
+      "part_source": "library"
+    },
+    {
+      "id": "bat1",
+      "type": "cell18650-tabs",
+      "pos": [
+        -50,
+        -54,
+        -2.85
+      ],
+      "rot": [
+        0,
+        0,
+        360
+      ],
+      "label": "18650 cell with factory solder tabs (3.7 V, 2500 mAh, 43.8-46 g)",
+      "part_source": "library"
+    },
+    {
+      "id": "fuse_cell",
+      "type": "kc-fuseholder-tr5-littel",
+      "pos": [
+        -4,
+        -42,
+        -2
+      ],
+      "rot": [
+        0,
+        0,
+        360
+      ],
+      "label": "Fast 500 mA TR5 fuse at + tab",
+      "part_source": "library"
+    },
+    {
+      "id": "sw_pwr",
+      "type": "sf-sw-slide-spdt",
+      "pos": [
+        -4,
+        -64,
+        0
+      ],
+      "rot": [
+        0,
+        0,
+        90
+      ],
+      "label": "Power slide switch",
+      "part_source": "library"
+    },
+    {
+      "id": "spd1",
+      "type": "pwm-speed-board-1803bk",
+      "pos": [
+        22,
+        -54,
+        -7.5
+      ],
+      "rot": [
+        0,
+        0,
+        -90
+      ],
+      "label": "1803BK wingbeat speed board",
+      "part_source": "library"
+    },
+    {
+      "id": "r_lim",
+      "type": "kc-r-axial-din0414-l11-9",
+      "pos": [
+        54,
+        -46,
+        0
+      ],
+      "rot": [
+        0,
+        0,
+        360
+      ],
+      "label": "10 ohm 2W N20 motor current limit",
+      "part_source": "library"
+    },
+    {
+      "id": "r_l1",
+      "type": "resistor",
+      "pos": [
+        -30,
+        -24,
+        0
+      ],
+      "rot": [
+        0,
+        0,
+        90
+      ],
+      "label": "150 ohm perch light"
+    },
+    {
+      "id": "led_1",
+      "type": "led",
+      "pos": [
+        -16,
+        -24,
+        0
+      ],
+      "rot": [
+        0,
+        0,
+        360
+      ],
+      "label": "LED yellow"
+    },
+    {
+      "id": "r_l2",
+      "type": "resistor",
+      "pos": [
+        10,
+        -24,
+        0
+      ],
+      "rot": [
+        0,
+        0,
+        90
+      ],
+      "label": "100 ohm perch light"
+    },
+    {
+      "id": "led_2",
+      "type": "led",
+      "pos": [
+        24,
+        -24,
+        0
+      ],
+      "rot": [
+        0,
+        0,
+        360
+      ],
+      "label": "LED white"
+    }
+  ],
+  "nets": [
+    {
+      "name": "vbat_raw",
+      "insulated": true,
+      "pins": [
+        [
+          "bat1",
+          "+"
+        ],
+        [
+          "fuse_cell",
+          "1"
+        ]
+      ]
+    },
+    {
+      "name": "vbat_fused",
+      "insulated": true,
+      "pins": [
+        [
+          "fuse_cell",
+          "2"
+        ],
+        [
+          "sw_pwr",
+          "1"
+        ]
+      ]
+    },
+    {
+      "name": "vbus_in",
+      "insulated": true,
+      "pins": [
+        [
+          "sw_pwr",
+          "2"
+        ],
+        [
+          "spd1",
+          "Power+"
+        ],
+        [
+          "r_l1",
+          "Pin 0"
+        ],
+        [
+          "r_l2",
+          "Pin 0"
+        ]
+      ]
+    },
+    {
+      "name": "v_spd_out",
+      "insulated": true,
+      "pins": [
+        [
+          "spd1",
+          "Motor+"
+        ],
+        [
+          "r_lim",
+          "1"
+        ]
+      ]
+    },
+    {
+      "name": "v_motor",
+      "insulated": true,
+      "pins": [
+        [
+          "r_lim",
+          "2"
+        ],
+        [
+          "m1",
+          "tab_a"
+        ]
+      ]
+    },
+    {
+      "name": "m_drain",
+      "insulated": true,
+      "pins": [
+        [
+          "spd1",
+          "Motor-"
+        ],
+        [
+          "m1",
+          "tab_b"
+        ]
+      ]
+    },
+    {
+      "name": "gnd",
+      "pins": [
+        [
+          "bat1",
+          "-"
+        ],
+        [
+          "spd1",
+          "Power-"
+        ],
+        [
+          "led_1",
+          "cathode"
+        ],
+        [
+          "led_2",
+          "cathode"
+        ]
+      ]
+    },
+    {
+      "name": "n_l1",
+      "pins": [
+        [
+          "r_l1",
+          "Pin 1"
+        ],
+        [
+          "led_1",
+          "anode"
+        ]
+      ]
+    },
+    {
+      "name": "n_l2",
+      "pins": [
+        [
+          "r_l2",
+          "Pin 1"
+        ],
+        [
+          "led_2",
+          "anode"
+        ]
+      ]
+    }
+  ],
+  "kinetic": {
+    "kind": "flapping-bird",
+    "motorPartId": "m1",
+    "wingspanMm": 128,
+    "flapsPerMinuteTarget": 42,
+    "controlMode": "speed-board",
+    "powerSource": "cell-18650",
+    "switchPartId": "sw_pwr",
+    "speedKnobPartId": "spd1",
+    "groundNetName": "gnd"
+  }
+}

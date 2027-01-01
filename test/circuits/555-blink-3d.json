@@ -1,0 +1,376 @@
+{
+ "title": "555 alternating blink",
+ "units": "mm",
+ "defaults": {
+  "lead_len_mm": 5,
+  "wire_dia_mm": 1,
+  "bend_radius_mm": 2
+ },
+ "base": {
+  "plane": "XY",
+  "z_offset": 0
+ },
+ "parts": [
+  {
+   "id": "usb1",
+   "type": "af-4090-usbc-breakout",
+   "pos": [
+    -25.4,
+    -40.64,
+    0
+   ],
+   "rot": [
+    0,
+    0,
+    360
+   ],
+   "label": "USB-C 5V in",
+   "part_source": "library"
+  },
+  {
+   "id": "fuse1",
+   "type": "kc-fuseholder-tr5-littel",
+   "pos": [
+    5.08,
+    -40.64,
+    0
+   ],
+   "rot": [
+    0,
+    0,
+    360
+   ],
+   "label": "500mA TR5 fuse",
+   "part_source": "library"
+  },
+  {
+   "id": "sw_pwr",
+   "type": "sf-sw-slide-spdt",
+   "pos": [
+    30.48,
+    -40.64,
+    0
+   ],
+   "rot": [
+    0,
+    0,
+    360
+   ],
+   "label": "On/off switch",
+   "part_source": "library"
+  },
+  {
+   "id": "u1",
+   "type": "ne555",
+   "pos": [
+    -2.54,
+    -12.7,
+    0
+   ],
+   "rot": [
+    0,
+    0,
+    90
+   ]
+  },
+  {
+   "id": "r1",
+   "type": "resistor",
+   "pos": [
+    20.32,
+    2.54,
+    0
+   ],
+   "rot": [
+    0,
+    0,
+    270
+   ],
+   "label": "10k"
+  },
+  {
+   "id": "pot1",
+   "type": "kc-bourns-3386w-horizont",
+   "pos": [
+    0,
+    5.08,
+    0
+   ],
+   "rot": [
+    0,
+    0,
+    360
+   ],
+   "label": "50k speed knob",
+   "part_source": "library"
+  },
+  {
+   "id": "c1",
+   "type": "ecap",
+   "pos": [
+    0,
+    38.1,
+    0
+   ],
+   "rot": [
+    0,
+    0,
+    270
+   ],
+   "label": "10µF"
+  },
+  {
+   "id": "rl1",
+   "type": "resistor",
+   "pos": [
+    15.24,
+    15.24,
+    0
+   ],
+   "rot": [
+    0,
+    0,
+    360
+   ],
+   "label": "150Ω"
+  },
+  {
+   "id": "d1",
+   "type": "led",
+   "pos": [
+    -15.24,
+    30.48,
+    0
+   ],
+   "rot": [
+    0,
+    0,
+    180
+   ],
+   "label": "LED red"
+  },
+  {
+   "id": "rl2",
+   "type": "resistor",
+   "pos": [
+    -20.32,
+    15.24,
+    0
+   ],
+   "rot": [
+    0,
+    0,
+    90
+   ],
+   "label": "330Ω"
+  },
+  {
+   "id": "d2",
+   "type": "led",
+   "pos": [
+    0,
+    20.32,
+    0
+   ],
+   "rot": [
+    0,
+    0,
+    270
+   ],
+   "label": "LED green"
+  }
+ ],
+ "nets": [
+  {
+   "name": "gnd",
+   "color": "black",
+   "pins": [
+    [
+     "usb1",
+     "GND"
+    ],
+    [
+     "c1",
+     "-"
+    ],
+    [
+     "u1",
+     "Ground"
+    ],
+    [
+     "d1",
+     "cathode"
+    ]
+   ]
+  },
+  {
+   "name": "vbus_in",
+   "color": "red",
+   "insulated": true,
+   "pins": [
+    [
+     "usb1",
+     "VBUS"
+    ],
+    [
+     "fuse1",
+     "1"
+    ]
+   ]
+  },
+  {
+   "name": "v5_in",
+   "color": "red",
+   "pins": [
+    [
+     "fuse1",
+     "2"
+    ],
+    [
+     "sw_pwr",
+     "2"
+    ]
+   ]
+  },
+  {
+   "name": "n_dis",
+   "color": "green",
+   "pins": [
+    [
+     "r1",
+     "Pin 1"
+    ],
+    [
+     "pot1",
+     "1"
+    ],
+    [
+     "u1",
+     "Discharge"
+    ]
+   ]
+  },
+  {
+   "name": "n_trig",
+   "color": "green",
+   "pins": [
+    [
+     "pot1",
+     "2"
+    ],
+    [
+     "c1",
+     "+"
+    ],
+    [
+     "u1",
+     "Threshold"
+    ],
+    [
+     "u1",
+     "Trigger"
+    ]
+   ]
+  },
+  {
+   "name": "n_out",
+   "color": "blue",
+   "pins": [
+    [
+     "u1",
+     "Output"
+    ],
+    [
+     "rl1",
+     "Pin 0"
+    ],
+    [
+     "d2",
+     "cathode"
+    ]
+   ]
+  },
+  {
+   "name": "n_led1",
+   "color": "orange",
+   "pins": [
+    [
+     "rl1",
+     "Pin 1"
+    ],
+    [
+     "d1",
+     "anode"
+    ]
+   ]
+  },
+  {
+   "name": "n_led2",
+   "color": "green",
+   "pins": [
+    [
+     "rl2",
+     "Pin 1"
+    ],
+    [
+     "d2",
+     "anode"
+    ]
+   ]
+  },
+  {
+   "name": "v5",
+   "color": "red",
+   "pins": [
+    [
+     "sw_pwr",
+     "1"
+    ],
+    [
+     "r1",
+     "Pin 0"
+    ],
+    [
+     "u1",
+     "Reset"
+    ],
+    [
+     "u1",
+     "Vcc Supply Voltage"
+    ],
+    [
+     "rl2",
+     "Pin 0"
+    ]
+   ]
+  }
+ ],
+ "power": {
+  "supply": "usb-5v-limited",
+  "voltage_v": 5,
+  "supply_limited": true,
+  "supply_limit_note": "USB-C 5 V socket limited by a 500 mA fast-acting TR5 fuse before the slide switch. Fit the fuse and sleeve the short VBUS-to-fuse wire.",
+  "net_voltages": {
+   "gnd": 0,
+   "vbus_in": 5,
+   "v5_in": 5,
+   "v5": 5
+  },
+  "known_draw_ma": 16,
+  "unknown_draw_parts": []
+ },
+ "config": {
+  "placed": true,
+  "style": "minimal"
+ },
+ "library": {
+  "format": "wire-studio-library-v1",
+  "note": "Parts marked part_source: \"library\" come from public/lib/index.json and are not known to the Python harness.",
+  "parts": [
+   "af-4090-usbc-breakout",
+   "kc-bourns-3386w-horizont",
+   "kc-fuseholder-tr5-littel",
+   "sf-sw-slide-spdt"
+  ]
+ }
+}

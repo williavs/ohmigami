@@ -1,0 +1,525 @@
+{
+ "title": "Desk thermometer",
+ "units": "mm",
+ "defaults": {
+  "lead_len_mm": 5,
+  "wire_dia_mm": 1,
+  "bend_radius_mm": 2
+ },
+ "base": {
+  "plane": "XY",
+  "z_offset": 0
+ },
+ "parts": [
+  {
+   "id": "bat1",
+   "type": "cell18650-tabs",
+   "pos": [
+    -36.83,
+    35.56,
+    0
+   ],
+   "rot": [
+    0,
+    0,
+    360
+   ],
+   "label": "18650 tabbed cell",
+   "part_source": "library"
+  },
+  {
+   "id": "fuse_cell",
+   "type": "kc-fuseholder-tr5-littel",
+   "pos": [
+    19.05,
+    35.56,
+    -8.2
+   ],
+   "rot": [
+    0,
+    0,
+    360
+   ],
+   "label": "Fast TR5 cell fuse",
+   "part_source": "library"
+  },
+  {
+   "id": "chg1",
+   "type": "af-2465-powerboost-1000c",
+   "pos": [
+    50.8,
+    35.56,
+    0
+   ],
+   "rot": [
+    0,
+    0,
+    360
+   ],
+   "label": "PowerBoost 1000C",
+   "part_source": "library"
+  },
+  {
+   "id": "ptc1",
+   "type": "kc-ptc-0zre0025ff",
+   "pos": [
+    7.62,
+    58.42,
+    -9.2
+   ],
+   "rot": [
+    0,
+    0,
+    360
+   ],
+   "label": "250mA PTC polyfuse",
+   "part_source": "library"
+  },
+  {
+   "id": "sw_pwr",
+   "type": "sf-sw-slide-spdt",
+   "pos": [
+    -15.24,
+    58.42,
+    0
+   ],
+   "rot": [
+    0,
+    0,
+    360
+   ],
+   "label": "On/off switch",
+   "part_source": "library"
+  },
+  {
+   "id": "pico1",
+   "type": "pico",
+   "pos": [
+    -3.81,
+    -41.910000000000004,
+    0
+   ],
+   "rot": [
+    0,
+    0,
+    90
+   ],
+   "label": "Pi Pico"
+  },
+  {
+   "id": "oled1",
+   "type": "af-4440-oled-0-91",
+   "pos": [
+    -12.7,
+    -69.85,
+    0
+   ],
+   "rot": [
+    -90,
+    0,
+    180
+   ],
+   "label": "0.91in I2C OLED",
+   "part_source": "library"
+  },
+  {
+   "id": "sw1",
+   "type": "kc-sw-push-6mm",
+   "pos": [
+    19.05,
+    -69.85,
+    0
+   ],
+   "rot": [
+    0,
+    0,
+    360
+   ],
+   "label": "C/F button",
+   "part_source": "library"
+  },
+  {
+   "id": "r1",
+   "type": "resistor",
+   "pos": [
+    13.97,
+    -12.7,
+    0
+   ],
+   "rot": [
+    0,
+    0,
+    360
+   ],
+   "label": "150Ω"
+  },
+  {
+   "id": "d1",
+   "type": "led",
+   "pos": [
+    13.97,
+    6.35,
+    0
+   ],
+   "rot": [
+    0,
+    0,
+    90
+   ],
+   "label": "LED yellow"
+  },
+  {
+   "id": "r2",
+   "type": "resistor",
+   "pos": [
+    -2.54,
+    -15.24,
+    0
+   ],
+   "rot": [
+    0,
+    0,
+    270
+   ],
+   "label": "150Ω"
+  },
+  {
+   "id": "d2",
+   "type": "led",
+   "pos": [
+    -3.81,
+    0,
+    0
+   ],
+   "rot": [
+    0,
+    0,
+    90
+   ],
+   "label": "LED green"
+  },
+  {
+   "id": "r3",
+   "type": "resistor",
+   "pos": [
+    -21.59,
+    -15.24,
+    0
+   ],
+   "rot": [
+    0,
+    0,
+    90
+   ],
+   "label": "150Ω"
+  },
+  {
+   "id": "d3",
+   "type": "led",
+   "pos": [
+    -20.32,
+    0,
+    0
+   ],
+   "rot": [
+    0,
+    0,
+    360
+   ],
+   "label": "LED red"
+  }
+ ],
+ "nets": [
+  {
+   "name": "gnd",
+   "color": "black",
+   "pins": [
+    [
+     "bat1",
+     "-"
+    ],
+    [
+     "chg1",
+     "GND"
+    ],
+    [
+     "oled1",
+     "GND"
+    ],
+    [
+     "sw1",
+     "2"
+    ],
+    [
+     "d1",
+     "cathode"
+    ],
+    [
+     "d2",
+     "cathode"
+    ],
+    [
+     "d3",
+     "cathode"
+    ],
+    [
+     "pico1",
+     "GND1"
+    ]
+   ]
+  },
+  {
+   "name": "vbat_raw",
+   "color": "red",
+   "insulated": true,
+   "pins": [
+    [
+     "bat1",
+     "+"
+    ],
+    [
+     "fuse_cell",
+     "1"
+    ]
+   ]
+  },
+  {
+   "name": "vbat_fused",
+   "color": "red",
+   "insulated": true,
+   "pins": [
+    [
+     "fuse_cell",
+     "2"
+    ],
+    [
+     "chg1",
+     "BAT"
+    ]
+   ]
+  },
+  {
+   "name": "v5_boost",
+   "color": "red",
+   "insulated": true,
+   "pins": [
+    [
+     "chg1",
+     "5V"
+    ],
+    [
+     "ptc1",
+     "1"
+    ]
+   ]
+  },
+  {
+   "name": "v5_in",
+   "color": "red",
+   "pins": [
+    [
+     "ptc1",
+     "2"
+    ],
+    [
+     "sw_pwr",
+     "2"
+    ]
+   ]
+  },
+  {
+   "name": "3v3",
+   "color": "red",
+   "insulated": true,
+   "pins": [
+    [
+     "oled1",
+     "VIN"
+    ],
+    [
+     "pico1",
+     "3V3"
+    ]
+   ]
+  },
+  {
+   "name": "n_sda",
+   "color": "green",
+   "pins": [
+    [
+     "oled1",
+     "SDA"
+    ],
+    [
+     "pico1",
+     "GP4"
+    ]
+   ]
+  },
+  {
+   "name": "n_scl",
+   "color": "blue",
+   "pins": [
+    [
+     "oled1",
+     "SCL"
+    ],
+    [
+     "pico1",
+     "GP5"
+    ]
+   ]
+  },
+  {
+   "name": "n_btn",
+   "color": "violet",
+   "pins": [
+    [
+     "sw1",
+     "1"
+    ],
+    [
+     "pico1",
+     "GP15"
+    ]
+   ]
+  },
+  {
+   "name": "n_gp16",
+   "color": "yellow",
+   "pins": [
+    [
+     "pico1",
+     "GP16"
+    ],
+    [
+     "r1",
+     "Pin 0"
+    ]
+   ]
+  },
+  {
+   "name": "n_led1",
+   "color": "yellow",
+   "pins": [
+    [
+     "r1",
+     "Pin 1"
+    ],
+    [
+     "d1",
+     "anode"
+    ]
+   ]
+  },
+  {
+   "name": "n_gp17",
+   "color": "green",
+   "pins": [
+    [
+     "pico1",
+     "GP17"
+    ],
+    [
+     "r2",
+     "Pin 0"
+    ]
+   ]
+  },
+  {
+   "name": "n_led2",
+   "color": "green",
+   "pins": [
+    [
+     "r2",
+     "Pin 1"
+    ],
+    [
+     "d2",
+     "anode"
+    ]
+   ]
+  },
+  {
+   "name": "n_gp18",
+   "color": "red",
+   "pins": [
+    [
+     "pico1",
+     "GP18"
+    ],
+    [
+     "r3",
+     "Pin 0"
+    ]
+   ]
+  },
+  {
+   "name": "n_led3",
+   "color": "red",
+   "pins": [
+    [
+     "r3",
+     "Pin 1"
+    ],
+    [
+     "d3",
+     "anode"
+    ]
+   ]
+  },
+  {
+   "name": "v5",
+   "color": "red",
+   "pins": [
+    [
+     "sw_pwr",
+     "1"
+    ],
+    [
+     "pico1",
+     "VSYS"
+    ]
+   ]
+  }
+ ],
+ "power": {
+  "supply": "18650-protected-5v",
+  "voltage_v": 5,
+  "supply_limited": true,
+  "supply_limit_note": "Protected 18650 battery supply (holder, fast fuse, PowerBoost 1000C, and resettable fuse): sleeve the three wires before the output fuse, check for shorts first, and fit the cell last.",
+  "net_voltages": {
+   "gnd": 0,
+   "vbat_raw": 3.7,
+   "vbat_fused": 3.7,
+   "v5_boost": 5.2,
+   "v5_in": 5,
+   "v5": 5,
+   "3v3": 3.3,
+   "n_btn": 3.3,
+   "n_gp16": 3.3,
+   "n_gp17": 3.3,
+   "n_gp18": 3.3
+  },
+  "known_draw_ma": 81,
+  "unknown_draw_parts": []
+ },
+ "description": "Shows room temperature in C or F on an OLED screen (Pico sensor) with three LEDs.",
+ "config": {
+  "placed": true,
+  "style": "minimal"
+ },
+ "library": {
+  "format": "wire-studio-library-v1",
+  "note": "Parts marked part_source: \"library\" come from the built-in parts library.",
+  "parts": [
+   "af-2465-powerboost-1000c",
+   "af-4440-oled-0-91",
+   "cell18650-tabs",
+   "kc-fuseholder-tr5-littel",
+   "kc-ptc-0zre0025ff",
+   "kc-sw-push-6mm",
+   "sf-sw-slide-spdt"
+  ]
+ }
+}

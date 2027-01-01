@@ -1,0 +1,149 @@
+{
+ "title": "Pico + ST7789 screen (voice-gadget core)",
+ "units": "mm",
+ "defaults": {
+  "lead_len_mm": 5,
+  "wire_dia_mm": 0.5,
+  "bend_radius_mm": 2.0
+ },
+ "base": {
+  "plane": "XY",
+  "z_offset": 0
+ },
+ "parts": [
+  {
+   "id": "pico1",
+   "type": "pico",
+   "pos": [
+    -26.4,
+    0.0,
+    0.0
+   ],
+   "rot": [
+    0,
+    0,
+    0
+   ],
+   "label": "Pico"
+  },
+  {
+   "id": "lcd1",
+   "type": "st7789",
+   "pos": [
+    26.4,
+    0.0,
+    0.0
+   ],
+   "rot": [
+    0,
+    0,
+    0
+   ],
+   "label": "ST7789 240x240"
+  }
+ ],
+ "nets": [
+  {
+   "name": "3v3",
+   "color": "red",
+   "pins": [
+    [
+     "lcd1",
+     "LITE"
+    ],
+    [
+     "lcd1",
+     "VIN"
+    ],
+    [
+     "pico1",
+     "3V3"
+    ]
+   ]
+  },
+  {
+   "name": "gnd",
+   "color": "black",
+   "pins": [
+    [
+     "lcd1",
+     "GND"
+    ],
+    [
+     "pico1",
+     "GND1"
+    ]
+   ]
+  },
+  {
+   "name": "n1",
+   "color": "green",
+   "pins": [
+    [
+     "lcd1",
+     "SCK"
+    ],
+    [
+     "pico1",
+     "GP18"
+    ]
+   ]
+  },
+  {
+   "name": "n2",
+   "color": "blue",
+   "pins": [
+    [
+     "lcd1",
+     "MOSI"
+    ],
+    [
+     "pico1",
+     "GP19"
+    ]
+   ]
+  },
+  {
+   "name": "n3",
+   "color": "orange",
+   "pins": [
+    [
+     "lcd1",
+     "TFT_CS"
+    ],
+    [
+     "pico1",
+     "GP17"
+    ]
+   ]
+  },
+  {
+   "name": "n4",
+   "color": "violet",
+   "pins": [
+    [
+     "lcd1",
+     "DC"
+    ],
+    [
+     "pico1",
+     "GP16"
+    ]
+   ]
+  },
+  {
+   "name": "n5",
+   "color": "brown",
+   "pins": [
+    [
+     "lcd1",
+     "RST"
+    ],
+    [
+     "pico1",
+     "GP20"
+    ]
+   ]
+  }
+ ]
+}

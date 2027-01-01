@@ -1,0 +1,344 @@
+{
+ "title": "Pico voice gadget",
+ "units": "mm",
+ "defaults": {
+  "lead_len_mm": 5,
+  "wire_dia_mm": 1,
+  "bend_radius_mm": 2
+ },
+ "base": {
+  "plane": "XY",
+  "z_offset": 0
+ },
+ "parts": [
+  {
+   "id": "pico1",
+   "type": "pico",
+   "pos": [
+    -1.27,
+    31.75,
+    0
+   ],
+   "rot": [
+    0,
+    0,
+    270
+   ],
+   "label": "Pi Pico"
+  },
+  {
+   "id": "lcd1",
+   "type": "st7789",
+   "pos": [
+    -27.94,
+    -11.43,
+    0
+   ],
+   "rot": [
+    90,
+    0,
+    -90
+   ],
+   "label": "ST7789 240x240"
+  },
+  {
+   "id": "mic1",
+   "type": "af-6049-i2s-mic",
+   "pos": [
+    -13.97,
+    1.27,
+    0
+   ],
+   "rot": [
+    0,
+    0,
+    360
+   ],
+   "label": "I2S MEMS mic",
+   "part_source": "library"
+  },
+  {
+   "id": "r_bz",
+   "type": "resistor",
+   "pos": [
+    7.62,
+    0,
+    0
+   ],
+   "rot": [
+    0,
+    0,
+    90
+   ],
+   "label": "330Ω"
+  },
+  {
+   "id": "bz1",
+   "type": "kc-12x9-5rm7-6",
+   "pos": [
+    6.35,
+    -17.78,
+    0
+   ],
+   "rot": [
+    0,
+    0,
+    360
+   ],
+   "label": "12mm buzzer",
+   "part_source": "library"
+  },
+  {
+   "id": "sw1",
+   "type": "kc-sw-push-6mm",
+   "pos": [
+    26.67,
+    -2.54,
+    0
+   ],
+   "rot": [
+    0,
+    0,
+    360
+   ],
+   "label": "Talk button",
+   "part_source": "library"
+  }
+ ],
+ "nets": [
+  {
+   "name": "gnd",
+   "color": "black",
+   "pins": [
+    [
+     "lcd1",
+     "GND"
+    ],
+    [
+     "mic1",
+     "GND"
+    ],
+    [
+     "mic1",
+     "SEL"
+    ],
+    [
+     "bz1",
+     "-"
+    ],
+    [
+     "sw1",
+     "2"
+    ],
+    [
+     "pico1",
+     "GND1"
+    ]
+   ]
+  },
+  {
+   "name": "3v3",
+   "color": "red",
+   "insulated": true,
+   "pins": [
+    [
+     "lcd1",
+     "LITE"
+    ],
+    [
+     "lcd1",
+     "VIN"
+    ],
+    [
+     "mic1",
+     "VDD"
+    ],
+    [
+     "pico1",
+     "3V3"
+    ]
+   ]
+  },
+  {
+   "name": "n_sck",
+   "color": "green",
+   "pins": [
+    [
+     "lcd1",
+     "SCK"
+    ],
+    [
+     "pico1",
+     "GP18"
+    ]
+   ]
+  },
+  {
+   "name": "n_mosi",
+   "color": "blue",
+   "pins": [
+    [
+     "lcd1",
+     "MOSI"
+    ],
+    [
+     "pico1",
+     "GP19"
+    ]
+   ]
+  },
+  {
+   "name": "n_cs",
+   "color": "orange",
+   "pins": [
+    [
+     "lcd1",
+     "TFT_CS"
+    ],
+    [
+     "pico1",
+     "GP17"
+    ]
+   ]
+  },
+  {
+   "name": "n_dc",
+   "color": "violet",
+   "pins": [
+    [
+     "lcd1",
+     "DC"
+    ],
+    [
+     "pico1",
+     "GP16"
+    ]
+   ]
+  },
+  {
+   "name": "n_rst",
+   "color": "brown",
+   "pins": [
+    [
+     "lcd1",
+     "RST"
+    ],
+    [
+     "pico1",
+     "GP20"
+    ]
+   ]
+  },
+  {
+   "name": "n_bclk",
+   "color": "green",
+   "pins": [
+    [
+     "mic1",
+     "BCLK"
+    ],
+    [
+     "pico1",
+     "GP2"
+    ]
+   ]
+  },
+  {
+   "name": "n_ws",
+   "color": "blue",
+   "pins": [
+    [
+     "mic1",
+     "WS"
+    ],
+    [
+     "pico1",
+     "GP3"
+    ]
+   ]
+  },
+  {
+   "name": "n_dout",
+   "color": "orange",
+   "pins": [
+    [
+     "mic1",
+     "DOUT"
+    ],
+    [
+     "pico1",
+     "GP4"
+    ]
+   ]
+  },
+  {
+   "name": "n_spk",
+   "color": "blue",
+   "pins": [
+    [
+     "pico1",
+     "GP14"
+    ],
+    [
+     "r_bz",
+     "Pin 0"
+    ]
+   ]
+  },
+  {
+   "name": "n_bz",
+   "color": "blue",
+   "pins": [
+    [
+     "r_bz",
+     "Pin 1"
+    ],
+    [
+     "bz1",
+     "+"
+    ]
+   ]
+  },
+  {
+   "name": "n_btn",
+   "color": "yellow",
+   "pins": [
+    [
+     "pico1",
+     "GP15"
+    ],
+    [
+     "sw1",
+     "1"
+    ]
+   ]
+  }
+ ],
+ "power": {
+  "supply": "usb-5v",
+  "voltage_v": 5,
+  "supply_limited": false,
+  "supply_limit_note": "Powered through the board's own USB plug (5 V, up to 500 mA on the board).",
+  "net_voltages": {
+   "gnd": 0,
+   "3v3": 3.3,
+   "n_spk": 3.3,
+   "n_btn": 3.3
+  },
+  "known_draw_ma": 95,
+  "unknown_draw_parts": []
+ },
+ "config": {
+  "placed": true,
+  "style": "minimal"
+ },
+ "library": {
+  "format": "wire-studio-library-v1",
+  "note": "Parts marked part_source: \"library\" come from public/lib/index.json and are not known to the Python harness.",
+  "parts": [
+   "af-6049-i2s-mic",
+   "kc-12x9-5rm7-6",
+   "kc-sw-push-6mm"
+  ]
+ }
+}

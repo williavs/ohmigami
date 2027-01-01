@@ -1,0 +1,396 @@
+{
+  "title": "Brass Ferris Wheel (120 mm)",
+  "defaults": {
+    "wire_dia_mm": 1,
+    "lead_len_mm": 5
+  },
+  "config": {
+    "placed": true,
+    "style": "minimal"
+  },
+  "parts": [
+    {
+      "id": "m1",
+      "type": "n20-gearmotor",
+      "pos": [
+        0,
+        58.65,
+        82.8
+      ],
+      "rot": [
+        90,
+        0,
+        0
+      ],
+      "label": "Pololu #1596 1000:1 LP 6V N20 gearmotor",
+      "part_source": "library"
+    },
+    {
+      "id": "bat1",
+      "type": "cell18650-tabs",
+      "pos": [
+        -50,
+        -72,
+        -2.85
+      ],
+      "rot": [
+        0,
+        0,
+        360
+      ],
+      "label": "18650 cell with factory solder tabs (3.7 V, 2500 mAh, 43.8-46 g)",
+      "part_source": "library"
+    },
+    {
+      "id": "fuse_cell",
+      "type": "kc-fuseholder-tr5-littel",
+      "pos": [
+        -4,
+        -60,
+        -2
+      ],
+      "rot": [
+        0,
+        0,
+        360
+      ],
+      "label": "Fast 500 mA TR5 fuse at + tab",
+      "part_source": "library"
+    },
+    {
+      "id": "sw_pwr",
+      "type": "sf-sw-slide-spdt",
+      "pos": [
+        -4,
+        -82,
+        0
+      ],
+      "rot": [
+        0,
+        0,
+        90
+      ],
+      "label": "Power slide switch",
+      "part_source": "library"
+    },
+    {
+      "id": "spd1",
+      "type": "pwm-speed-board-1803bk",
+      "pos": [
+        22,
+        -72,
+        -7.5
+      ],
+      "rot": [
+        0,
+        0,
+        -90
+      ],
+      "label": "Wheel speed knob",
+      "part_source": "library"
+    },
+    {
+      "id": "r_lim",
+      "type": "kc-r-axial-din0414-l11-9",
+      "pos": [
+        54,
+        -64,
+        0
+      ],
+      "rot": [
+        0,
+        0,
+        360
+      ],
+      "label": "22 ohm 2W N20 1000:1 current limit",
+      "part_source": "library"
+    },
+    {
+      "id": "ptc_wheel",
+      "type": "kc-ptc-0zre0025ff",
+      "pos": [
+        -50,
+        -38,
+        -4
+      ],
+      "rot": [
+        0,
+        0,
+        360
+      ],
+      "label": "250 mA PTC polyfuse (wheel rail)",
+      "part_source": "library"
+    },
+    {
+      "id": "r_t1",
+      "type": "resistor",
+      "pos": [
+        -32,
+        -38,
+        -2
+      ],
+      "rot": [
+        0,
+        0,
+        90
+      ],
+      "label": "100 ohm left tower LED"
+    },
+    {
+      "id": "led_t1",
+      "type": "led",
+      "pos": [
+        -18,
+        -38,
+        -3
+      ],
+      "rot": [
+        0,
+        0,
+        360
+      ],
+      "label": "LED warm-white"
+    },
+    {
+      "id": "j_mot",
+      "type": "kc-1x02-p2-54mm-vertical",
+      "pos": [
+        12,
+        -38,
+        -4
+      ],
+      "rot": [
+        0,
+        0,
+        360
+      ],
+      "label": "2-pin sleeved motor lead header",
+      "part_source": "library"
+    },
+    {
+      "id": "r_t2",
+      "type": "resistor",
+      "pos": [
+        34,
+        -38,
+        -2
+      ],
+      "rot": [
+        0,
+        0,
+        90
+      ],
+      "label": "100 ohm right tower LED"
+    },
+    {
+      "id": "led_t2",
+      "type": "led",
+      "pos": [
+        48,
+        -38,
+        -3
+      ],
+      "rot": [
+        0,
+        0,
+        360
+      ],
+      "label": "LED warm-white"
+    }
+  ],
+  "nets": [
+    {
+      "name": "vbat_raw",
+      "insulated": true,
+      "pins": [
+        [
+          "bat1",
+          "+"
+        ],
+        [
+          "fuse_cell",
+          "1"
+        ]
+      ]
+    },
+    {
+      "name": "vbat_fused",
+      "insulated": true,
+      "pins": [
+        [
+          "fuse_cell",
+          "2"
+        ],
+        [
+          "sw_pwr",
+          "1"
+        ]
+      ]
+    },
+    {
+      "name": "vbus_in",
+      "insulated": true,
+      "pins": [
+        [
+          "sw_pwr",
+          "2"
+        ],
+        [
+          "spd1",
+          "Power+"
+        ],
+        [
+          "ptc_wheel",
+          "1"
+        ],
+        [
+          "r_t2",
+          "Pin 0"
+        ]
+      ]
+    },
+    {
+      "name": "v_spd_out",
+      "insulated": true,
+      "pins": [
+        [
+          "spd1",
+          "Motor+"
+        ],
+        [
+          "r_lim",
+          "1"
+        ]
+      ]
+    },
+    {
+      "name": "v_motor",
+      "insulated": true,
+      "pins": [
+        [
+          "r_lim",
+          "2"
+        ],
+        [
+          "j_mot",
+          "1"
+        ]
+      ]
+    },
+    {
+      "name": "m_drain",
+      "insulated": true,
+      "pins": [
+        [
+          "spd1",
+          "Motor-"
+        ],
+        [
+          "j_mot",
+          "2"
+        ]
+      ]
+    },
+    {
+      "name": "gnd",
+      "pins": [
+        [
+          "bat1",
+          "-"
+        ],
+        [
+          "spd1",
+          "Power-"
+        ],
+        [
+          "led_t1",
+          "cathode"
+        ],
+        [
+          "led_t2",
+          "cathode"
+        ]
+      ]
+    },
+    {
+      "name": "wheel_plus",
+      "pins": [
+        [
+          "ptc_wheel",
+          "2"
+        ],
+        [
+          "r_t1",
+          "Pin 0"
+        ]
+      ]
+    },
+    {
+      "name": "n_tower1",
+      "pins": [
+        [
+          "r_t1",
+          "Pin 1"
+        ],
+        [
+          "led_t1",
+          "anode"
+        ]
+      ]
+    },
+    {
+      "name": "n_tower2",
+      "pins": [
+        [
+          "r_t2",
+          "Pin 1"
+        ],
+        [
+          "led_t2",
+          "anode"
+        ]
+      ]
+    }
+  ],
+  "kinetic": {
+    "kind": "ferris-wheel",
+    "motorPartId": "m1",
+    "motorHeaderPartId": "j_mot",
+    "wheelDiameterMm": 120,
+    "spokeCount": 8,
+    "gondolaCount": 8,
+    "controlMode": "speed-board",
+    "powerSource": "cell-18650",
+    "switchPartId": "sw_pwr",
+    "speedKnobPartId": "spd1",
+    "plusTowerAnchorPartId": "ptc_wheel",
+    "plusNetName": "wheel_plus",
+    "groundNetName": "gnd",
+    "rimLeds": [],
+    "seatLedColor": "warm-white",
+    "seatFilamentLengthMm": 18.5,
+    "seatResistorOhms": 47,
+    "seatLedPartType": "led-filament-18-5mm",
+    "seatResistorPartType": "kc-r-axial-din0207-l6-3m",
+    "wheelCenterXY": [
+      0,
+      0
+    ]
+  },
+  "library": {
+    "format": "wire-studio-library-v1",
+    "note": "Uses verified real-STEP parts from public/lib/index.json.",
+    "parts": [
+      "cell18650-tabs",
+      "kc-1x02-p2-54mm-vertical",
+      "kc-fuseholder-tr5-littel",
+      "kc-ptc-0zre0025ff",
+      "kc-r-axial-din0207-l6-3m",
+      "kc-r-axial-din0414-l11-9",
+      "led-filament-18-5mm",
+      "n20-gearmotor",
+      "pwm-speed-board-1803bk",
+      "sf-sw-slide-spdt"
+    ]
+  }
+}
