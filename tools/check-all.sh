@@ -57,6 +57,13 @@ run_one "test/turn-on.ts"              node test/turn-on.ts
 run_one "test/wire-colour.ts"          node test/wire-colour.ts
 run_one "test/guide-order.ts"          node test/guide-order.ts
 run_one "test/again.ts"                node test/again.ts
+run_one "test/mounted-clearance.ts"    node test/mounted-clearance.ts
+run_one "test/drawn-clear.ts still 1/3" node test/drawn-clear.ts still 1/3
+run_one "test/drawn-clear.ts still 2/3" node test/drawn-clear.ts still 2/3
+run_one "test/drawn-clear.ts still 3/3" node test/drawn-clear.ts still 3/3
+run_one "test/drawn-clear.ts moving 1/3" node test/drawn-clear.ts moving 1/3
+run_one "test/drawn-clear.ts moving 2/3" node test/drawn-clear.ts moving 2/3
+run_one "test/drawn-clear.ts moving 3/3" node test/drawn-clear.ts moving 3/3
 run_one "test/guide-facts.ts"          node test/guide-facts.ts
 run_one "test/guide-plain.ts"          node test/guide-plain.ts
 run_one "test/page-parts.ts"          node test/page-parts.ts

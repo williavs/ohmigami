@@ -636,6 +636,33 @@ export function cleanBuildablePaths(input: CleanPathsInput): { safetyExpired: bo
             }
           }
         }
+        if (improved) continue;
+
+        // 1e. Short first or last leg that cannot be lengthened as it is: go straight out far enough, then ramp back to the wire's own level.
+        for (const fromEnd of [false, true]) {
+          const walk = fromEnd ? [...core].reverse() : core;
+          if (walk.length < 3 || isPinned(walk[1])) continue;
+          const [tip, corner, next] = walk;
+          const legMm = dist3Mm(tip, corner), runMm = dist3Mm(corner, next);
+          if (legMm < 0.1 || legMm >= 3.6) continue;
+          const outAt = (straightMm: number) => tip.map((v, k) => v + ((corner[k] - v) / legMm) * straightMm) as V3;
+          const pointAlong = (from: V3, to: V3, mm: number) => from.map((v, k) => v + ((to[k] - v) / dist3Mm(from, to)) * mm) as V3;
+          const tries: V3[][] = [];
+          for (const straightMm of [3.75, 3.3, 4.5]) {
+            for (const rampMm of [4, 7, 11]) {
+              if (rampMm <= runMm - 3.6) tries.push([tip, outAt(straightMm), pointAlong(corner, next, rampMm), ...walk.slice(2)]);
+              // A short run before the next corner: ramp across that corner instead.
+              if (walk.length > 3 && !isPinned(next) && rampMm <= dist3Mm(next, walk[3]) - 3.6) tries.push([tip, outAt(straightMm), pointAlong(next, walk[3], rampMm), ...walk.slice(3)]);
+            }
+          }
+          for (const cand of tries) {
+            if (countBendViolations(cand, bendWireDiaMm) < curViol && tryReplace(fromEnd ? cand.reverse() : cand, head, tail)) {
+              improved = true;
+              break;
+            }
+          }
+          if (improved) break;
+        }
         if (!improved) break;
       }
     }

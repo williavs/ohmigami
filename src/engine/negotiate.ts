@@ -141,6 +141,7 @@ type PinInfo = {
   needsStub: boolean;
   isLegExtension?: boolean;
   doorDirs: V3[];
+  solderLine: V3[];                                             // the bare metal a wire may meet, as the final check measures it
   legs: FrameSegment[];
   netIndex: number;
 };
@@ -299,6 +300,34 @@ function localOutwardDirs(meta: PartMeta, partType: string, pinName: string, loc
   return [outwardFaceNormal(localTip, localBody)];
 }
 
+const OWN_BODY_VOLUME_TOLERANCE_MM3 = 0.5;                       // the same as the final check in index.ts
+
+/** A wire soldered to a part may touch that part at the lead only: true when this piece runs on into the part's real body. */
+function entersOwnBody(start: V3, end: V3, wireDiaMm: number, obb: PartObb, ownPins: PinInfo[]): boolean {
+  if (!obb.surface || !segmentHitsObb(start[0], start[1], start[2], end[0], end[1], end[2], obb, wireDiaMm * 0.5)) return false;
+  const leads = ownPins.map(pin => ({ tip: pin.tip, pts: pin.solderLine }));
+  return wireMeshOverlap([[start, end]], wireDiaMm, obb.pos, obb.rot, obb.surface.box, obb.surface.mesh, leads, undefined, undefined, OWN_BODY_VOLUME_TOLERANCE_MM3, 0.35).volume > OWN_BODY_VOLUME_TOLERANCE_MM3;
+}
+
+/** Per part shape: which ways out of each pin are open. Turning or moving the part does not change them. */
+const OPEN_DOORS = new WeakMap<PartMesh, Map<string, boolean[]>>();
+
+/** Ways out of a pin that do not run through the part's own body; all of them when every way is blocked. */
+function openDoors(pin: PinInfo, localTip: V3, obb: PartObb, wireDiaMm: number): V3[] {
+  if (!obb.surface) return pin.doorDirs;
+  let known = OPEN_DOORS.get(obb.surface.mesh);
+  if (!known) OPEN_DOORS.set(obb.surface.mesh, known = new Map());
+  const key = `${pin.pinName} ${localTip} ${wireDiaMm}`;
+  let isOpen = known.get(key);
+  if (!isOpen) {
+    const [x0, x1, y0, y1, z0, z1] = obb.surface.box;
+    const reach = Math.hypot(x1 - x0, y1 - y0, z1 - z0);
+    isOpen = pin.doorDirs.map(dir => !entersOwnBody(pin.tip, [pin.tip[0] + dir[0] * reach, pin.tip[1] + dir[1] * reach, pin.tip[2] + dir[2] * reach], wireDiaMm, obb, [pin]));
+    known.set(key, isOpen);
+  }
+  return isOpen.includes(true) ? pin.doorDirs.filter((_, index) => isOpen[index]) : pin.doorDirs;
+}
+
 /** Stage 1: build oriented body boxes and world pin geometry (including along-leg exit stubs for tilted poses). */
 function collectPartsAndPins(
   input: TogetherInput,
@@ -358,6 +387,8 @@ function collectPartsAndPins(
       const netIndex = netOfPin.get(key) ?? -1;
       const tip = toWorld(localTip);
 
+      const solderLeg = localLegForPin(meta, part.type, pinName, leadLenMm);
+      const solderLine = solderLeg && solderLeg.pts.length >= 2 ? solderLeg.pts.map(toWorld) : [tip, localTip[2] < 0 ? toWorld([localTip[0], localTip[1], 0]) : tip];
       let legs: FrameSegment[];
       if (isHoleBoard) {
         const padHalf = 0.6;
@@ -367,7 +398,7 @@ function collectPartsAndPins(
           radiusMm: BOARD_PAD_RADIUS_MM,
         }];
       } else {
-        const leg = localLegForPin(meta, part.type, pinName, leadLenMm);
+        const leg = solderLeg;
         if (leg && leg.pts.length >= 2) {
           legs = [];
           for (let idx = 0; idx < leg.pts.length - 1; idx++) {
@@ -456,9 +487,11 @@ function collectPartsAndPins(
         origEntry: [entry[0], entry[1], entry[2]],
         needsStub,
         doorDirs,
+        solderLine,
         legs,
         netIndex,
       };
+      if (netIndex >= 0 && doorDirs.length > 1) info.doorDirs = openDoors(info, localTip, obb, wireDiaMm);
       pins.push(info);
       pinByKey.set(key, info);
     }
@@ -743,21 +776,22 @@ function validateNetPaths(
     if (!tipPolyIdx.every(idx => visited[idx] === 1)) return false;
   }
 
-  const ownTipsByPart = new Map<string, V3[]>();
+  const ownPinsByPart = new Map<string, PinInfo[]>();
   for (const pin of netPins) {
-    let list = ownTipsByPart.get(pin.partId);
-    if (!list) { list = []; ownTipsByPart.set(pin.partId, list); }
-    list.push(pin.tip);
+    let list = ownPinsByPart.get(pin.partId);
+    if (!list) { list = []; ownPinsByPart.set(pin.partId, list); }
+    list.push(pin);
   }
 
   const bodyMargin = wireRadiusMm + bodyClearMm;
   const segs = extractSegments(paths, wireRadiusMm);
 
   for (const seg of segs) {
-    // Check part OBBs (exempting a segment that starts or ends at one of this net's pin tips on that part)
+    // Check part OBBs (a segment at one of this net's own pins on that part is held to the part's real surface instead)
     for (const obb of obbs) {
-      const ownTips = ownTipsByPart.get(obb.id);
-      if (ownTips && ownTips.some(tip => dist3Mm(seg.start, tip) < 0.05 || dist3Mm(seg.end, tip) < 0.05)) {
+      const ownPins = ownPinsByPart.get(obb.id);
+      if (ownPins?.some(({ tip }) => dist3Mm(seg.start, tip) < 0.05 || dist3Mm(seg.end, tip) < 0.05)) {
+        if (entersOwnBody(seg.start, seg.end, wireRadiusMm * 2, obb, ownPins)) return false;
         continue;
       }
       if (segmentHitsObb(seg.start[0], seg.start[1], seg.start[2], seg.end[0], seg.end[1], seg.end[2], obb, bodyMargin)) {
@@ -2481,6 +2515,7 @@ function strengthenWeakParts(
       for (const obb of obbs) {
         const ownPins = gndPinsByPart.get(obb.id);
         if (ownPins && ownPins.some(ownPin => dist3Mm(seg.start, ownPin.tip) < 0.05 || dist3Mm(seg.end, ownPin.tip) < 0.05)) {
+          if (entersOwnBody(seg.start, seg.end, input.wireDiaMm, obb, ownPins)) return false;
           continue;
         }
         if (segmentHitsObb(seg.start[0], seg.start[1], seg.start[2], seg.end[0], seg.end[1], seg.end[2], obb, bodyMargin)) {

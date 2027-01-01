@@ -729,12 +729,6 @@ button.primary:hover:not(:disabled) {
   gap: 3px;
 }
 
-.draft-note {
-  margin: 0;
-  font-size: var(--type-sm);
-  color: var(--quiet-ink);
-}
-
 #unchecked {
   margin: 0;
   font-size: var(--type-sm);
@@ -1500,15 +1494,28 @@ body.welcome-open #dock {
   color: var(--ink);
 }
 
-.welcome-draft {
-  margin: 0;
+.more-links {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 18px;
   font-size: var(--type-sm);
-  color: var(--quiet-ink);
 }
 
-.welcome-draft a {
+.more-links a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 28px;
   color: var(--brass);
   text-decoration: underline;
+}
+
+@media (pointer: coarse) {
+  .more-links a { min-height: 44px; }
+}
+
+#build-notes summary {
+  padding: 12px 0;
+  cursor: pointer;
 }
 
 .welcome-actions {
@@ -1689,7 +1696,11 @@ body.welcome-open #dock {
     border-bottom: 0;
     border-radius: 0;
     padding: 10px 12px calc(10px + env(safe-area-inset-bottom));
+    overflow-y: auto;
   }
+
+  /* One scroll for the whole panel, so the links come after the gallery. */
+  #welcome > * { flex: none; }
 
   .welcome-lead {
     font-size: var(--type-sm);
@@ -1698,6 +1709,7 @@ body.welcome-open #dock {
   .welcome-gallery {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 8px;
+    overflow-y: visible;
   }
 
   .danger-box {

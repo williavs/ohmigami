@@ -54,6 +54,8 @@ export type FlappingBirdGeometry = {
   conRodLengthMm: number;
   wingSpanHalfMm: number;
   motorShaftCenter: V3;
+  motorShaftTip: V3;
+  motorShaftAxis: V3;
 };
 
 export function resolveFlappingBirdGeometry(spec: Spec, kinetic: FlappingBirdKineticSpec): FlappingBirdGeometry {
@@ -63,11 +65,14 @@ export function resolveFlappingBirdGeometry(spec: Spec, kinetic: FlappingBirdKin
   const motorShaft = motorPart ? gearedMotorWorldShaft(motorPart) : null;
   const couplingY = motorShaft ? r3(motorShaft.hubCenter[1]) : 16.5;
   const crankZ = motorShaft ? r3(motorShaft.hubCenter[2]) : 22.0;
+  const shaftTip: V3 = motorShaft ? motorShaft.shaftTip : pt3(0, couplingY - 4.0, crankZ);
+  const shaftAxis: V3 = motorShaft ? motorShaft.axis : [0, -1, 0];
 
-  const crankBearingY = r3(couplingY - 5.0);  // 11.5 mm (stationary perch bearing carrying crank radial load!)
-  const crankPlaneY = r3(crankBearingY - 5.0); // 6.5 mm (crank arm, crosshead slider, wing push-links)
-  const conRodY = r3(crankPlaneY - 3.8);       // 2.7 mm (con-rod clears crank hub & gives >= 3.8 mm L-bend legs!)
-  const birdY = r3(crankPlaneY - 10.5);        // -4.0 mm (bird shoulders & ribcage)
+  // Keep stationary perch bearing clear of the stepped coupling coil past the shaft tip
+  const crankBearingY = r3(shaftTip[1] - 5.8);  // 7.4 mm for shaftTip = 13.2
+  const crankPlaneY = r3(crankBearingY - 4.2);  // 3.2 mm (crank arm, crosshead slider, wing push-links)
+  const conRodY = r3(crankPlaneY - 3.8);        // -0.6 mm (con-rod clears crank hub & gives >= 3.8 mm L-bend legs!)
+  const birdY = r3(crankPlaneY - 8.2);          // -5.0 mm (bird shoulders & ribcage)
 
   const conRodLengthMm = 20.0;
   const crankRadiusMm = 5.6;
@@ -88,6 +93,8 @@ export function resolveFlappingBirdGeometry(spec: Spec, kinetic: FlappingBirdKin
     conRodLengthMm,
     wingSpanHalfMm: r3(wingspan * 0.5 - 9.5),
     motorShaftCenter: motorShaft ? motorShaft.hubCenter : pt3(0, couplingY, crankZ),
+    motorShaftTip: shaftTip,
+    motorShaftAxis: shaftAxis,
   };
 }
 
@@ -148,12 +155,11 @@ export function evaluateFlappingBirdPose(
   const cwx = -cosA * (crankRadiusMm * 0.9) + lapX;
   const cwz = crankZ - sinA * (crankRadiusMm * 0.9) + lapZ;
 
-  const coupling = buildShaftCouplingHub([0, couplingY, crankZ], [0, 1, 0], {
-    radiusMm: 2.3,
-    halfLengthMm: 2.2,
+  const coupling = buildShaftCouplingHub(geom.motorShaftTip, geom.motorShaftAxis, {
+    wireDiameterMm: STAND_WIRE_DIA_MM,
   });
   const crankPaths: V3[][] = [
-    [pt3(0, crankPlaneY - 0.8, crankZ), pt3(0, couplingY + 1.8, crankZ)],
+    [pt3(0, crankPlaneY - 0.8, crankZ), coupling.rodButtPoint],
     [pt3(cwx, crankPlaneY, cwz), pt3(kx, crankPlaneY, kz), pt3(kx, conRodY - 0.6, kz)],
     ...coupling.paths,
   ];
@@ -252,7 +258,13 @@ export function buildFlappingBirdKinetic(spec: Spec, kinetic: FlappingBirdKineti
   ];
 
   const motorPart = spec.parts.find(p => p.id === kinetic.motorPartId);
-  const motorWrap = motorPart ? buildGearedMotorWrap(motorPart, { floorZMm: FLOOR_Z_MM, dropFeet: true }) : { paths: [], joints: [] };
+  const motorWrap = motorPart
+    ? buildGearedMotorWrap(motorPart, {
+        floorZMm: FLOOR_Z_MM,
+        dropFeet: true,
+        wireRadiusClearMm: STAND_WIRE_DIA_MM * 0.5 + 0.05,
+      })
+    : { paths: [], joints: [] };
   bodyPaths.push(...motorWrap.paths);
 
   let sx0 = Infinity, sx1 = -Infinity, sy0 = Infinity, sy1 = -Infinity, sz0 = Infinity, sz1 = -Infinity;

@@ -1,7 +1,6 @@
 // Runs full routing and all circuit checks (dangers, power warnings, strength) off the page thread.
 import { circuitIdentity, packBuilt, type PackedBuilt } from './build-transfer.ts';
 import { closePowerRunNotes, dangers, powerWarnings } from './checks/danger.ts';
-import { computePowerBudget } from './checks/power-budget.ts';
 import { weakParts } from './checks/strength.ts';
 import { build } from './engine/index.ts';
 import { getTogetherState } from './engine/negotiate.ts';
@@ -57,7 +56,6 @@ self.onmessage = ({ data }: MessageEvent<FullBuildJob>) => {
     };
   const weakMessages = data.guideWireDia === undefined
     ? [
-      computePowerBudget(data.spec, built).summaryLine,
       ...closePowerRunNotes(built),
       ...powerWarnings(data.spec, built),
       ...weakParts(data.spec, cachedParts, strengthBuilt),

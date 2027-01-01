@@ -372,21 +372,81 @@ export function buildGearedMotorWrap(
   return { paths, joints, collarCorners };
 }
 
-/** Compact single-piece continuous 2-turn brass coupling collar (>= 25 mm) wound snug onto the 3.0 mm N20 D-shaft. */
+/**
+ * Single continuous stepped brass coupling coil joining the 3.0 mm N20 D-shaft to a butt-jointed brass rod.
+ * Winds tightly around the outside of the steel shaft (r = shaftRadius + wireRadius), steps inward past the
+ * shaft tip to the outside of the brass rod (r = rodRadius + wireRadius), and wraps tightly onto the rod.
+ * `shaftAxis` points from gearbox toward `shaftTip`; the driven rod must end at `rodButtPoint` (just past `shaftTip`).
+ */
 export function buildShaftCouplingHub(
-  center: V3,
-  axis: V3,
-  opts: { radiusMm?: number; halfLengthMm?: number } = {},
-): { paths: V3[][]; joints: V3[] } {
-  // 3.0 mm N20 shaft (r = 1.5 mm) + 1.0 mm wire (r = 0.5 mm) = 2.0 mm centerline radius (0.00 mm surface gap).
-  // Start on the round side of the D-shaft (startAngle = PI/2) so both coil ends seat directly on the cylindrical steel wall.
-  const r = Math.min(opts.radiusMm ?? 2.0, 2.0);
-  const hl = Math.min(opts.halfLengthMm ?? 1.4, 1.8);
-  const startAngle = Math.abs(axis[2]) > 0.7 ? Math.PI * 0.5 : Math.PI;
-  const coil = continuousTwoTurnCollar(center, r, axis, hl, 14, startAngle);
+  shaftTip: V3,
+  shaftAxis: V3,
+  opts: {
+    wireDiameterMm: number;
+    rodDiameterMm?: number;
+    shaftTurns?: number;
+    rodTurns?: number;
+  },
+): { paths: V3[][]; joints: V3[]; rodButtPoint: V3 } {
+  const unit = norm3(shaftAxis);
+  const [u, v] = basisPerpendicularTo(unit);
+  const wireRadius = opts.wireDiameterMm * 0.5;
+  const rodRadius = (opts.rodDiameterMm ?? opts.wireDiameterMm) * 0.5;
+  const shaftRadius = MOTOR_N20_LP6V.mount.shaftDiameterMm * 0.5;
+  const coilShaftRadius = shaftRadius + wireRadius + 0.03;
+  const coilRodRadius = rodRadius + wireRadius;
+  const pitch = opts.wireDiameterMm * 1.02;
+  const shaftTurns = opts.shaftTurns ?? 2;
+  const rodTurns = opts.rodTurns ?? 1;
+  const stepStartS = wireRadius + 0.05;
+  const shaftStartS = stepStartS - shaftTurns * pitch;
+  const startAngle = Math.abs(unit[2]) > 0.7 ? Math.PI * 0.5 : Math.PI;
+  const stepsPerTurn = 14;
+  const shaftSteps = Math.max(1, Math.round(shaftTurns * stepsPerTurn));
+  const stepInSteps = 7;
+  const rodSteps = Math.max(1, Math.round(rodTurns * stepsPerTurn));
+
+  const at = (s: number, radius: number, angle: number): V3 => {
+    const ca = Math.cos(angle) * radius;
+    const sa = Math.sin(angle) * radius;
+    return pt3(
+      shaftTip[0] + unit[0] * s + u[0] * ca + v[0] * sa,
+      shaftTip[1] + unit[1] * s + u[1] * ca + v[1] * sa,
+      shaftTip[2] + unit[2] * s + u[2] * ca + v[2] * sa,
+    );
+  };
+
+  const coil: V3[] = [];
+  for (let i = 0; i <= shaftSteps; i++) {
+    const frac = i / shaftSteps;
+    const angle = startAngle + 2 * Math.PI * shaftTurns * frac;
+    const s = shaftStartS + (stepStartS - shaftStartS) * frac;
+    coil.push(at(s, coilShaftRadius, angle));
+  }
+  const stepInStartAngle = startAngle + 2 * Math.PI * shaftTurns;
+  for (let i = 1; i <= stepInSteps; i++) {
+    const frac = i / stepInSteps;
+    const angle = stepInStartAngle + Math.PI * frac;
+    const radius = coilShaftRadius + (coilRodRadius - coilShaftRadius) * frac;
+    coil.push(at(stepStartS, radius, angle));
+  }
+  const rodStartAngle = stepInStartAngle + Math.PI;
+  for (let i = 1; i <= rodSteps; i++) {
+    const frac = i / rodSteps;
+    const angle = rodStartAngle + 2 * Math.PI * rodTurns * frac;
+    const s = stepStartS + rodTurns * pitch * frac;
+    coil.push(at(s, coilRodRadius, angle));
+  }
+
+  const rodButtPoint = pt3(
+    shaftTip[0] + unit[0] * 0.05,
+    shaftTip[1] + unit[1] * 0.05,
+    shaftTip[2] + unit[2] * 0.05,
+  );
   return {
     paths: [coil],
     joints: [coil[0], coil[coil.length - 1]],
+    rodButtPoint,
   };
 }
 

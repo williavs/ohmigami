@@ -12,7 +12,7 @@ import { decodeMesh, designOf, placeParts } from '../src/guide/design.ts';
 import { findCloseLabelPairs, findLabelObstacleOverlaps } from '../src/guide/labels.ts';
 import { assemblyOf } from '../src/guide/order.ts';
 import { draftingDrawingArea } from '../src/guide/sheets.ts';
-import { MOVING_DRAFT_NOTE, shoppingList } from '../src/guide/words.ts';
+import { MOVING_START_NOTE, shoppingList } from '../src/guide/words.ts';
 import {
   checkKineticGuideModel,
   kineticPieceRebuildErrorMm,
@@ -172,7 +172,7 @@ function verifyMovingGuide(spec: Spec, label: string, readySlug?: string) {
 
   // 6. Audit drawings, labels (>= 1.0 mm gap), font sizes (>= 8 pt), honest warnings, and clean shop words.
   const audit = guideAuditData(design, assembly, parts, 'letter');
-  check(`${label}: clean moving guide must show calm draft line`, audit.texts.includes(MOVING_DRAFT_NOTE));
+  check(`${label}: clean moving guide must show its start line`, audit.texts.includes(MOVING_START_NOTE));
   check(`${label}: clean moving guide must NOT show DO NOT BUILD`, !audit.texts.includes('DO NOT BUILD'));
   const allGuideText = audit.texts.join('\n');
   check(`${label}: guide must not list screw/washer sizes (M1..M6)`, !/\bM[1-6]\b/.test(allGuideText));

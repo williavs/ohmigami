@@ -565,7 +565,7 @@ export function buildRocketPadKinetic(
     } else if (part.type === 'resistor') {
       extraTargets.push({ id: part.id, dx: 0, dy: -2.2, dz: 1.5, style: 'vleg-front' });
     } else if (part.id === 'sw_pwr') {
-      extraTargets.push({ id: part.id, dx: -3.2, dy: 0, dz: 3.5, style: 'tripod-front' });
+      extraTargets.push({ id: part.id, dx: 0, dy: -6.35, dz: 3.5, style: 'tripod-front' });
     } else if (part.id === 'ptc_pwr') {
       extraTargets.push({ id: part.id, dx: 0, dy: 2.2, dz: 14.0, style: 'vleg-back' });
     }

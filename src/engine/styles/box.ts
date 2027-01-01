@@ -19,6 +19,7 @@ const BOX_CORNER_RADIUS_MM = 3.0;
 const PLUS_INSET_MM = 6.6;
 const PLUS_ABOVE_GND_MM = 6.6;
 const PLUS_Y_INSET_MM = 3.2;
+const NEIGHBOUR_PIN_MM = 3;
 
 export function checkBoxSuitability(spec: Spec, partsMeta: Parts): StyleSuitability {
   if (spec.parts.some(p => p.type === 'cell18650')) {
@@ -32,6 +33,18 @@ export function checkBoxSuitability(spec: Spec, partsMeta: Parts): StyleSuitabil
     const m = partsMeta[p.type];
     if (m?.display && (m.box[1] - m.box[0] > 45 || m.box[3] - m.box[2] > 45)) {
       return { ok: false, reason: `Large screen (${p.label ?? p.id}) would be blocked by the front cube rail.` };
+    }
+  }
+  // A board standing on edge lets its wires out on one side only, so neighbouring plus and ground pins would share the way to the cube.
+  const pinsOf = (isWanted: (net: Spec['nets'][number]) => boolean) => spec.nets.filter(isWanted).flatMap(net => net.pins);
+  const groundPins = pinsOf(net => /gnd|vss|0v/i.test(net.name));
+  const plusPins = pinsOf(net => /^(v\d|vcc|vdd|vbat|vin|3v3|5v|\+)/i.test(net.name));
+  for (const part of spec.parts) {
+    const meta = partsMeta[part.type];
+    if (meta?.exit_style !== 'vertical' || Math.abs(part.rot?.[0] ?? 0) !== 90) continue;
+    const tipsOf = (pins: [string, string][]) => pins.filter(([id]) => id === part.id).flatMap(([, pin]) => meta.pins.filter(([name]) => name === pin).map(([, tip]) => tip));
+    if (tipsOf(plusPins).some(plus => tipsOf(groundPins).some(ground => Math.hypot(plus[0] - ground[0], plus[1] - ground[1], plus[2] - ground[2]) < NEIGHBOUR_PIN_MM))) {
+      return { ok: false, reason: `Plus and ground leave ${part.label ?? part.id} side by side and would run too close in a cube.` };
     }
   }
   return { ok: true };

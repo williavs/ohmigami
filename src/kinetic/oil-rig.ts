@@ -58,6 +58,8 @@ export type OilRigGeometry = {
   pushRodLengthMm: number;
   beamOffsetAngleRad: number;
   motorShaftCenter: V3;
+  motorShaftTip: V3;
+  motorShaftAxis: V3;
   guideZ: number;
   minTransmissionAngleDeg: number;
 };
@@ -154,6 +156,8 @@ export function resolveOilRigGeometry(
     pushRodLengthMm,
     beamOffsetAngleRad: midRearAngle,
     motorShaftCenter: motorShaft ? motorShaft.hubCenter : pt3(crankX, couplingY, crankZ),
+    motorShaftTip: motorShaft ? motorShaft.shaftTip : pt3(crankX, couplingY - 4.0, crankZ),
+    motorShaftAxis: motorShaft ? motorShaft.axis : [0, -1, 0],
     guideZ,
     minTransmissionAngleDeg: r3(minGammaDeg),
   };
@@ -184,14 +188,14 @@ export function evaluateOilRigPose(
   const cwPerpX = -sinA * 5.5;
   const cwPerpZ = cosA * 5.5;
 
-  const coupling = buildShaftCouplingHub([crankX, couplingY, crankZ], [0, 1, 0], {
-    radiusMm: 2.3,
-    halfLengthMm: 2.2,
+  const coupling = buildShaftCouplingHub(geom.motorShaftTip, geom.motorShaftAxis, {
+    wireDiameterMm: BEAM_WIRE_DIA_MM,
+    rodTurns: 0.75,
   });
 
   const crankPaths: V3[][] = [
-    // Crank shaft running from crank arm through both stationary bearings straight into the N20 D-shaft coupling
-    [pt3(crankX, crankPlaneY - 1.0, crankZ), pt3(crankX, couplingY + 1.5, crankZ)],
+    // Crank shaft running from crank arm through both stationary bearings to butt at the N20 D-shaft tip
+    [pt3(crankX, crankPlaneY - 1.0, crankZ), coupling.rodButtPoint],
     // Continuous L-bent crank throw arm + crank pin out to pitman plane (laps 1.65 mm outside shaft, zero X-cross!)
     [pt3(cwx, crankPlaneY, cwz), pt3(kx, crankPlaneY, kz), pt3(kx, pitmanPlaneY - 0.8, kz)],
     [
@@ -361,24 +365,26 @@ export function buildOilRigKinetic(
   for (const ledId of ledIds) {
     const ledPart = spec.parts.find(p => p.id === ledId);
     if (!ledPart || ledPart.pos[2] <= 4) continue;
-    const gripPt = pt3(ledPart.pos[0], ledPart.pos[1] + 2.7, ledPart.pos[2] + 3.5);
-    let bestIdx = derrick.levelCorners.length - 1;
-    let bestDz = Infinity;
-    derrick.levelCorners.forEach((lvl, idx) => {
-      const dz = Math.abs(lvl[0][2] - gripPt[2]);
-      if (dz < bestDz) { bestDz = dz; bestIdx = idx; }
-    });
-    const cornerOrder = derrick.levelCorners[bestIdx]
+    // Carry each LED by its grounded cathode lead below the body (z = +1.5 < rim +3.0, above tip -2.5 so router exit stays open)
+    const gripPt = pt3(ledPart.pos[0] - 1.27, ledPart.pos[1], ledPart.pos[2] + 1.5);
+    const snapLevel = derrick.levelCorners.find(
+      lvl => lvl[0][2] >= ledPart.pos[2] - 2.0 && lvl[0][2] <= ledPart.pos[2] + 2.5,
+    );
+    const anchorZ = snapLevel ? snapLevel[0][2] : Math.min(towerHeightMm, gripPt[2]);
+    const t = Math.max(0, Math.min(1, (anchorZ - FLOOR_Z_MM) / (towerHeightMm - FLOOR_Z_MM)));
+    const halfW = (20.0 + (8.0 - 20.0) * t) * 0.5;
+    const postCorners: V3[] = snapLevel ?? [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([sx, sy]) =>
+      pt3(derrickX + sx * halfW, rigY + sy * halfW, anchorZ),
+    );
+    const cornerOrder = postCorners
       .map((pt, ci) => ({ pt, ci, d: Math.hypot(pt[0] - gripPt[0], pt[1] - gripPt[1], pt[2] - gripPt[2]) }))
       .sort((a, b) => a.d - b.d);
-    let anchorA = cornerOrder[0].pt;
+    const anchorA = anchorZ >= towerHeightMm - 0.01 && cornerOrder[0].d < 6.5
+      ? cornerOrder[3].pt
+      : cornerOrder[0].pt;
     const anchorB = cornerOrder[1].pt;
-    if (cornerOrder[0].d < 4.8) {
-      const altIdx = bestIdx > 0 ? bestIdx - 1 : Math.min(derrick.levelCorners.length - 1, bestIdx + 1);
-      anchorA = derrick.levelCorners[altIdx][cornerOrder[0].ci];
-    }
     derrick.paths.push([anchorA, gripPt, anchorB]);
-    derrick.joints.push(gripPt);
+    derrick.joints.push(anchorA, gripPt, anchorB);
   }
 
   // 2. Samson post A-frame + Crank pedestal + Wellhead rod-guide frame
@@ -461,7 +467,13 @@ export function buildOilRigKinetic(
   ]);
 
   const motorPart = spec.parts.find(part => part.id === kinetic.motorPartId);
-  const motorWrap = motorPart ? buildGearedMotorWrap(motorPart, { floorZMm: FLOOR_Z_MM, dropFeet: true }) : { paths: [], joints: [] };
+  const motorWrap = motorPart
+    ? buildGearedMotorWrap(motorPart, {
+        floorZMm: FLOOR_Z_MM,
+        dropFeet: true,
+        wireRadiusClearMm: BEAM_WIRE_DIA_MM * 0.5 + 0.05,
+      })
+    : { paths: [], joints: [] };
 
   const stationaryStructures: KineticWireGroup[] = [
     {

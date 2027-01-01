@@ -282,22 +282,22 @@ export function buildControlPanelStand(spec: Spec, idPrefix: string): KineticWir
   const byId = new Map(spec.parts.map(p => [p.id, p]));
   const targets: { id: string; dx: number; dy: number; dz: number }[] = [
     { id: 'usb1', dx: 0, dy: -3.2, dz: 2.0 },
-    { id: 'fuse_cell', dx: 0, dy: 3.4, dz: 1.5 },
+    { id: 'fuse_cell', dx: 0, dy: 5.3, dz: 1.5 },
     { id: 'sw_pwr', dx: -3.4, dy: 0, dz: 3.5 },
-    { id: 'sw1', dx: 0, dy: -6.2, dz: 5.5 },
+    { id: 'sw1', dx: 0, dy: -6.35, dz: 5.5 },
     { id: 'pot1', dx: 0, dy: -3.0, dz: 4.0 },
     { id: 'ptc_wheel', dx: 0, dy: 2.6, dz: 3.0 },
     { id: 'r_lim', dx: 0, dy: 3.0, dz: -2.5 },
     { id: 'd_fly', dx: 0, dy: 1.7, dz: 1.5 },
     { id: 'r_wheel', dx: 0, dy: 2.0, dz: 1.5 },
     { id: 'led_t1', dx: 0, dy: 3.3, dz: 3.5 },
-    { id: 'r_t2', dx: 0, dy: 1.65, dz: 1.5 },
+    { id: 'r_t2', dx: 0, dy: 0, dz: -0.4 },
     { id: 'led_t2', dx: 0, dy: 3.3, dz: 3.5 },
     { id: 'r_tail', dx: 0, dy: 2.6, dz: 1.5 },
-    { id: 'r_l1', dx: 0, dy: 1.65, dz: 1.5 },
-    { id: 'r_l2', dx: 0, dy: 1.65, dz: 1.5 },
-    { id: 'r_l3', dx: 0, dy: 1.65, dz: 1.5 },
-    { id: 'r_l4', dx: 0, dy: 1.65, dz: 1.5 },
+    { id: 'r_l1', dx: 0, dy: 0, dz: -0.4 },
+    { id: 'r_l2', dx: 0, dy: 0, dz: -0.4 },
+    { id: 'r_l3', dx: 0, dy: 0, dz: -0.4 },
+    { id: 'r_l4', dx: 0, dy: 0, dz: -0.4 },
     { id: 'j_mot', dx: 2.2, dy: 0, dz: 3.0 },
   ];
 
@@ -327,20 +327,23 @@ export function buildControlPanelStand(spec: Spec, idPrefix: string): KineticWir
     const gy = p.pos[1] + t.dy;
     const grip = pt3(gx, gy, p.pos[2] + t.dz);
     if (t.id === 'sw_pwr') {
-      // Symmetric 4-leg A-frame straddling BOTH flanks of the slide switch body (clear of pins along Y) — survives 15 N in X & Y
-      const gL = pt3(p.pos[0] - 2.8, p.pos[1], p.pos[2] + t.dz);
-      const gR = pt3(p.pos[0] + 2.8, p.pos[1], p.pos[2] + t.dz);
+      // Symmetric 4-leg A-frame straddling BOTH flanks of the slide switch body (clear of pins along Y) — survives 15 N in X & Y;
+      // pull the +X feet in only when a Pico sits immediately to the right (pico-knob layout).
+      const picoRight = byId.get('u1');
+      const rightFootDx = picoRight && picoRight.pos[0] > p.pos[0] && picoRight.pos[0] - p.pos[0] < 36 ? 2.6 : 9.5;
+      const gL = pt3(p.pos[0] - 2.6, p.pos[1], p.pos[2] + t.dz);
+      const gR = pt3(p.pos[0] + 2.6, p.pos[1], p.pos[2] + t.dz);
       const f1 = pt3(p.pos[0] - 9.5, p.pos[1] - 8.5, FLOOR_Z_MM);
       const f2 = pt3(p.pos[0] - 9.5, p.pos[1] + 8.5, FLOOR_Z_MM);
-      const f3 = pt3(p.pos[0] + 9.5, p.pos[1] - 8.5, FLOOR_Z_MM);
-      const f4 = pt3(p.pos[0] + 9.5, p.pos[1] + 8.5, FLOOR_Z_MM);
+      const f3 = pt3(p.pos[0] + rightFootDx, p.pos[1] - 8.5, FLOOR_Z_MM);
+      const f4 = pt3(p.pos[0] + rightFootDx, p.pos[1] + 8.5, FLOOR_Z_MM);
       paths.push([f1, gL, f2], [f3, gR, f4]);
       joints.push(f1, f2, f3, f4, gL, gR);
     } else if (t.id === 'sw1') {
       const f1 = pt3(gx - 6.8, gy - 6.8, FLOOR_Z_MM);
       const f2 = pt3(gx + 6.8, gy - 6.8, FLOOR_Z_MM);
-      const f3 = pt3(gx, gy + 5.5, FLOOR_Z_MM);
-      const f4 = pt3(gx, gy - 6.5, FLOOR_Z_MM);
+      const f3 = pt3(gx, gy - 0.5, FLOOR_Z_MM);
+      const f4 = pt3(gx, gy - 8.5, FLOOR_Z_MM);
       paths.push([f1, grip, f2], [f3, grip, f4]);
       joints.push(f1, f2, f3, f4, grip);
     } else if (t.id === 'pot1') {
@@ -350,13 +353,13 @@ export function buildControlPanelStand(spec: Spec, idPrefix: string): KineticWir
       paths.push([f1, grip, f2], [grip, f3]);
       joints.push(f1, f2, f3, grip);
     } else if (t.id === 'usb1') {
-      // Twin-grip splayed 4-leg truss clear of USB-C socket mouth — survives 15 N cable insertion & sideways push
+      // Twin-grip splayed 4-leg truss strictly outside the -Y PCB edge (clear of socket mouth and PCB)
       const gL = pt3(gx - 5.5, gy, p.pos[2] + t.dz);
       const gR = pt3(gx + 5.5, gy, p.pos[2] + t.dz);
-      const f1 = pt3(gx - 9.5, gy - 2.0, FLOOR_Z_MM);
-      const f2 = pt3(gx - 1.5, gy + 5.5, FLOOR_Z_MM);
-      const f3 = pt3(gx + 9.5, gy - 2.0, FLOOR_Z_MM);
-      const f4 = pt3(gx + 1.5, gy + 5.5, FLOOR_Z_MM);
+      const f1 = pt3(gx - 9.5, gy - 5.5, FLOOR_Z_MM);
+      const f2 = pt3(gx - 1.5, gy - 0.5, FLOOR_Z_MM);
+      const f3 = pt3(gx + 9.5, gy - 5.5, FLOOR_Z_MM);
+      const f4 = pt3(gx + 1.5, gy - 0.5, FLOOR_Z_MM);
       paths.push([f1, gL, f2], [f3, gR, f4], [gL, gR]);
       joints.push(f1, f2, f3, f4, gL, gR);
     } else if (t.id === 'ptc_wheel') {
@@ -389,7 +392,7 @@ export function buildControlPanelStand(spec: Spec, idPrefix: string): KineticWir
       paths.push([f1, grip, f2]);
       joints.push(f1, f2, grip);
     } else {
-      const foot = pt3(gx, gy, FLOOR_Z_MM);
+      const foot = pt3(gx, gy + (t.id.startsWith('r_l') || t.id === 'r_t2' ? 3.5 : 0), FLOOR_Z_MM);
       paths.push([foot, grip]);
       joints.push(foot, grip);
     }
@@ -428,12 +431,12 @@ export function buildTenMmPanelStand(
   const byId = new Map(spec.parts.map(p => [p.id, p]));
   const defaultTargets: PanelSupportTarget[] = [
     { id: 'usb1', dx: 0, dy: -3.2, dz: 2.0, style: 'vleg-front' },
-    { id: 'sw1', dx: 0, dy: -6.2, dz: 5.5, style: 'tripod-front' },
-    { id: 'btn_start', dx: 0, dy: -3.0, dz: 3.5, style: 'tripod-front' },
+    { id: 'sw1', dx: 0, dy: -6.35, dz: 5.5, style: 'tripod-front' },
+    { id: 'btn_start', dx: 0, dy: -3.55, dz: 3.5, style: 'tripod-front' },
     { id: 'r_lim', dx: 0, dy: 3.0, dz: -2.0, style: 'tripod-back' },
     { id: 'd_fly', dx: 0, dy: 1.7, dz: 1.5, style: 'vleg-back' },
-    { id: 'u1', dx: -16.0, dy: -8.0, dz: 1.5, style: 'vleg-front' },
-    { id: 'j_servo', dx: 0, dy: 2.2, dz: 3.0, style: 'vleg-back' },
+    { id: 'u1', dx: -16.0, dy: -11.05, dz: 1.5, style: 'vleg-front' },
+    { id: 'j_servo', dx: 0, dy: 4.36, dz: 1.8, style: 'vleg-back' },
   ];
 
   const seen = new Set<string>();
@@ -472,7 +475,7 @@ export function buildTenMmPanelStand(
     if (t.style === 'tripod-front' || t.style === 'tripod-back') {
       const f1 = pt3(gx - 6.8, gy + dirY * 6.8, FLOOR_Z_MM);
       const f2 = pt3(gx + 6.8, gy + dirY * 6.8, FLOOR_Z_MM);
-      const f3 = pt3(gx, gy - dirY * 1.5, FLOOR_Z_MM);
+      const f3 = pt3(gx, gy + dirY * 0.5, FLOOR_Z_MM);
       const f4 = pt3(gx, gy + dirY * 8.5, FLOOR_Z_MM);
       paths.push([f1, grip, f2], [f3, grip, f4]);
       joints.push(f1, f2, f3, f4, grip);

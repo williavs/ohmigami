@@ -1538,7 +1538,6 @@ async function checkPaperToBrass() {
       const sheets = ds.renderPrint();
       if (sheets < 1) return 'draw.html print rendered 0 sheets';
       if (!document.querySelector('#print-sheets').innerHTML.includes('100 mm')) return 'draw.html print missing 100 mm check line';
-      if (!document.querySelector('#print-sheets').innerHTML.includes('Draft: nobody has built this yet.')) return 'draw.html print missing draft line';
       const creditsLink = document.querySelector('#draw-credits');
       if (!creditsLink) return 'draw.html missing #draw-credits link';
       const licResp = await fetch(creditsLink.href);

@@ -9,7 +9,7 @@ import { assemblyOf } from '../src/guide/order.ts';
 import { BANNED_WORDS, stepProseWords as proseWords, titleOk } from '../src/guide/plain.ts';
 import { chaptersOf } from '../src/guide/contents.ts';
 import { layOut } from '../src/guide/sheets.ts';
-import { MOVING_DRAFT_NOTE, DRAFT_NOTE } from '../src/guide/words.ts';
+import { MOVING_START_NOTE, START_NOTE } from '../src/guide/words.ts';
 import type { PartMesh, Parts, Spec } from '../src/types.ts';
 
 function loadAssets(): { parts: Parts; meshes: Record<string, PartMesh> } {
@@ -120,8 +120,8 @@ for (const { name } of ready) {
   // 6. Cover: name, draft line, size, run time, tools, shopping list. No "No faults found", no "not to scale", no calc talk.
   const audit = guideAuditData(design, assembly, parts);
   const cover = audit.coverTexts;
-  const draftLine = design.kineticGuide?.covered ? MOVING_DRAFT_NOTE : DRAFT_NOTE;
-  assert.ok(cover.includes(draftLine), `${label}: missing draft line`);
+  const startLine = design.kineticGuide?.covered ? MOVING_START_NOTE : START_NOTE;
+  assert.ok(cover.includes(startLine), `${label}: missing start line`);
   assert.ok(!/No faults found|Not checked yet|not to scale|calculated/i.test(cover.join('\n')), `${label}: cover still has app talk`);
   assert.ok(cover.some(line => /^Size \d/.test(line)), `${label}: cover is missing the size`);
   const hasCell = spec.parts.some(p => p.type.startsWith('cell18650') || p.type === 'kc-keystone-2462-2xaa' || p.type.startsWith('kc-keystone-10') || p.type === 'kc-keystone-500' || p.type === 'kc-batteryholder-18650' || p.type === 'holder-18650-open');

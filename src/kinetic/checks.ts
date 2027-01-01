@@ -8,6 +8,11 @@ import { makePartObb, segmentClosest3, segmentHitsObb, segmentMinDist3, type Par
 import type { Fault, Net, PartMesh, Parts, Spec, V3 } from '../types.ts';
 import { centrifugalSwingRad, GRAVITY_M_PER_S2 } from './drive.ts';
 import { motorMassGrams } from './motors.ts';
+import {
+  findFixedPartMeshClashes,
+  findMountedPartClashes,
+  prepareFixedPartMeshes,
+} from './mounted-clearance.ts';
 import { evaluateCarouselPose, resolveCarouselGeometry } from './carousel.ts';
 import { evaluateFerrisWheelPose, resolveFerrisWheelGeometry } from './ferris-wheel.ts';
 import { evaluateFlappingBirdPose, resolveFlappingBirdGeometry } from './flapping-bird.ts';
@@ -736,6 +741,16 @@ export function checkKineticBuildability(input: KineticCheckInput): Fault[] {
   let sweepCollisionFault: Fault | null = null;
   let slipShortFault: Fault | null = null;
   let pinchFault: Fault | null = null;
+  let mountedClash: Fault | undefined;
+  const preparedFixedParts =
+    meshes && mode === 'full'
+      ? prepareFixedPartMeshes(placedParts, spec, partsMeta, meshes)
+      : [];
+  const stationaryFixedMeshClashes =
+    preparedFixedParts.length > 0
+      ? findFixedPartMeshClashes(builtKinetic.stationaryStructures, preparedFixedParts)
+      : [];
+  let movingFixedMeshClash: Fault | undefined;
 
   const plusNetName =
     kineticSpec.kind === 'ferris-wheel'
@@ -761,6 +776,20 @@ export function checkKineticBuildability(input: KineticCheckInput): Fault[] {
     for (let sIdx = 0; sIdx < swingAngles.length; sIdx++) {
       const swingRad = swingAngles[sIdx];
       const pose = evaluateKineticPoseAt(spec, kineticSpec, angleRad, swingRad, true);
+      mountedClash ??= findMountedPartClashes(pose, builtKinetic.stationaryStructures, partsMeta)[0];
+      const meshAngleStep = isServoDriven ? 15 : 30;
+      if (
+        !movingFixedMeshClash &&
+        preparedFixedParts.length > 0 &&
+        (deg === minDeg || deg === maxDeg || (deg - minDeg) % meshAngleStep === 0)
+      ) {
+        const bodiesToCheck = swingRad === 0
+          ? pose.movingBodies
+          : pose.movingBodies.filter(body => body.motionKind === 'pendulum');
+        movingFixedMeshClash = findFixedPartMeshClashes(bodiesToCheck, preparedFixedParts, {
+          stopAfterFirst: true,
+        })[0];
+      }
       const movingSegsByBody = pose.movingBodies.map(body =>
         makeSegBoxes(body.paths, body.wireDiameterMm, body.id, body.label, body.netName),
       );
@@ -1069,6 +1098,9 @@ export function checkKineticBuildability(input: KineticCheckInput): Fault[] {
   if (slipShortFault) faults.push(slipShortFault);
   if (sweepCollisionFault) faults.push(sweepCollisionFault);
   if (pinchFault) faults.push(pinchFault);
+  if (mountedClash) faults.push(mountedClash);
+  faults.push(...stationaryFixedMeshClashes);
+  if (movingFixedMeshClash) faults.push(movingFixedMeshClash);
 
   // 5. Standing stability (tipping check): CG of parts + wires + kinetic assembly must stay well inside floor feet polygon
   const floorFeet: [number, number][] = [];

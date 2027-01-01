@@ -76,7 +76,6 @@ function pieceSvg(piece: DrawPiece, wireDiameterMm: number): string {
       <header class="print-sheet-head">
         <strong>${escapeHtml(piece.name)}</strong>
         <span>${escapeHtml(raiseLabel)} · ${wireDiameterMm} mm brass wire</span>
-        <span class="print-sheet-draft">Draft: nobody has built this yet.</span>
       </header>
       <svg class="print-drawing" width="${widthMm}mm" height="${heightMm}mm" viewBox="0 0 ${widthMm} ${heightMm}" xmlns="http://www.w3.org/2000/svg">
         <rect x="0.2" y="0.2" width="${widthMm - 0.4}" height="${heightMm - 0.4}" fill="none" stroke="#c8c0b0" stroke-width="0.3" />

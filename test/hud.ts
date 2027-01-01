@@ -255,13 +255,16 @@ for (const file of ['index.html', 'guide.html', 'draw.html', 'src/main.ts', 'src
   assert(!/Wire Studio/i.test(srcText), `${file} still shows old name "Wire Studio"`);
 }
 
-// Licences, GPL-3.0 source link, and draft notice reachable on index, guide, and draw pages.
+// Licences, GPL-3.0 and source link reachable on index, guide, and draw pages.
 for (const file of ['index.html', 'guide.html', 'draw.html']) {
   const html = fs.readFileSync(file, 'utf8');
   assert(html.includes('./THIRD-PARTY-LICENSES.txt'), `${file} must link ./THIRD-PARTY-LICENSES.txt`);
   assert(html.includes('https://github.com/williavs/ohmigami'), `${file} must link https://github.com/williavs/ohmigami`);
   assert(html.includes('GPL-3.0'), `${file} must name GPL-3.0`);
-  assert(html.includes('Draft: nobody has built this yet.'), `${file} must show the draft line`);
+  assert(!/nobody has built/i.test(html), `${file} must not show a draft line`);
+}
+for (const address of ['https://williavs.github.io/shellsmith/', 'https://williavs.github.io/tackjoint/', 'ohmigami/issues/new', 'buy.stripe.com', 'github.com/WillyV3', 'linkedin.com/in/willyv3']) {
+  assert.equal(fs.readFileSync('index.html', 'utf8').split(address).length - 1, 2, `index.html must link ${address} on the welcome page and under Credits`);
 }
 assert(fs.existsSync('LICENSE'), 'LICENSE must exist');
 assert(fs.readFileSync('LICENSE', 'utf8').includes('GNU GENERAL PUBLIC LICENSE'), 'LICENSE must be GPL-3.0');

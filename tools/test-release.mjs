@@ -230,8 +230,6 @@ async function runBrowserSubfolderCheck(releaseDir) {
     const indexCheck = await evalJs(`
       const err = document.querySelector('#error');
       if (err && !err.hidden && err.textContent.trim()) return 'page error: ' + err.textContent.trim();
-      const welcomeDraft = document.querySelector('.welcome-draft')?.textContent ?? '';
-      if (!welcomeDraft.includes('Draft: nobody has built this yet.')) return 'welcome missing draft line';
       const welcomeCredits = document.querySelector('#welcome-credits');
       if (!welcomeCredits) return 'welcome missing credits link';
       if (!(await fetch(welcomeCredits.href)).ok) return 'welcome credits fetch failed';
@@ -252,8 +250,6 @@ async function runBrowserSubfolderCheck(releaseDir) {
       await new Promise(r => setTimeout(r, 150));
       document.querySelector('#details').click();
       await new Promise(r => setTimeout(r, 100));
-      const draftNote = document.querySelector('#draft-note')?.textContent ?? '';
-      if (!draftNote.includes('Draft: nobody has built this yet.')) return 'details missing draft line';
       document.querySelector('#sheet-close').click();
 
       document.querySelector('#more').click();
@@ -323,8 +319,6 @@ async function runBrowserSubfolderCheck(releaseDir) {
     const guideCheck = await evalJs(`
       const err = document.querySelector('#error');
       if (err && !err.hidden && err.textContent.trim()) return 'guide error: ' + err.textContent.trim();
-      const draft = document.querySelector('#guide-draft')?.textContent ?? '';
-      if (!draft.includes('Draft: nobody has built this yet.')) return 'guide nav missing draft line';
       const credits = document.querySelector('#guide-credits');
       if (!credits) return 'guide missing credits link';
       if (!(await fetch(credits.href)).ok) return 'guide credits fetch failed';
@@ -346,8 +340,6 @@ async function runBrowserSubfolderCheck(releaseDir) {
     const drawCheck = await evalJs(`
       const err = document.querySelector('#error');
       if (err && !err.hidden && err.textContent.trim()) return 'draw error: ' + err.textContent.trim();
-      const draft = document.querySelector('#draw-credit-line')?.textContent ?? '';
-      if (!draft.includes('Draft: nobody has built this yet.')) return 'draw missing draft note';
       const credits = document.querySelector('#draw-credits');
       if (!credits) return 'draw missing credits link';
       if (!(await fetch(credits.href)).ok) return 'draw credits fetch failed';
@@ -356,7 +348,6 @@ async function runBrowserSubfolderCheck(releaseDir) {
       const count = window.drawStudio.renderPrint();
       if (count < 1) return 'draw print rendered 0 sheets';
       const html = document.querySelector('#print-sheets').innerHTML;
-      if (!html.includes('Draft: nobody has built this yet.')) return 'draw print sheet missing draft line';
       if (!html.includes('100 mm')) return 'draw print sheet missing 100 mm check line';
       return '';
     `);

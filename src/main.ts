@@ -998,7 +998,6 @@ function update(
       precomputed.built,
       precomputed.dangerMessages,
       precomputed.weakMessages ?? [
-        computePowerBudget(spec, precomputed.built).summaryLine,
         ...closePowerRunNotes(precomputed.built),
         ...powerWarnings(spec, precomputed.built),
       ],

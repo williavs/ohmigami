@@ -74,6 +74,8 @@ export type FerrisWheelGeometry = {
   towerHalfSpanYMm: number;
   couplingY: number;
   motorShaftCenter: V3;
+  motorShaftTip: V3;
+  motorShaftAxis: V3;
   gondolaDropMm: number;
   gondolaHalfWidthMm: number;
   gondolaHalfDepthYMm: number;
@@ -111,6 +113,8 @@ export function resolveFerrisWheelGeometry(
     towerHalfSpanYMm,
     couplingY,
     motorShaftCenter: motorShaft.hubCenter,
+    motorShaftTip: motorShaft.shaftTip,
+    motorShaftAxis: motorShaft.axis,
     gondolaDropMm,
     gondolaHalfWidthMm,
     gondolaHalfDepthYMm,
@@ -152,18 +156,18 @@ export function evaluateFerrisWheelPose(
     leftJoints0.push(rimPt);
   }
 
-  // 2. Right half-wheel + direct D-shaft coupling hub (GROUND via right slip bearing; NO big grooved pulley!)
-  const coupling = buildShaftCouplingHub([cx, geom.couplingY, cz], axis, {
-    radiusMm: 2.3,
-    halfLengthMm: 2.2,
+  // 2. Right half-wheel + stepped D-shaft coupling coil (GROUND via right slip bearing; rod butts at shaft tip)
+  const coupling = buildShaftCouplingHub(geom.motorShaftTip, geom.motorShaftAxis, {
+    wireDiameterMm: WHEEL_WIRE_DIA_MM,
+    rodTurns: 0.75,
   });
   const rightPaths0: V3[][] = [
     circlePolyline([cx, rightY, cz], R, axis, rimSegs),
-    [pt3(cx, cy + HUB_INSULATOR_HALF_GAP_MM, cz), pt3(cx, geom.couplingY + 1.8, cz)],
+    [pt3(cx, cy + HUB_INSULATOR_HALF_GAP_MM, cz), coupling.rodButtPoint],
     continuousTwoTurnCollar([cx, rightY, cz], 1.0, axis, 0.65, 14),
     ...coupling.paths,
   ];
-  const rightJoints0: V3[] = [pt3(cx, rightY, cz), pt3(cx, geom.couplingY, cz), ...coupling.joints];
+  const rightJoints0: V3[] = [pt3(cx, rightY, cz), coupling.rodButtPoint, ...coupling.joints];
   for (let i = 0; i < spokes; i++) {
     const theta = (2 * Math.PI * i) / spokes;
     const rimPt = pt3(cx + Math.cos(theta) * R, rightY, cz + Math.sin(theta) * R);
@@ -557,17 +561,25 @@ export function buildFerrisWheelKinetic(
   const rightApexBelow = rightBuilt.apex;
   const rightFootRear = rightBuilt.footRear;
   const motorPart = spec.parts.find(part => part.id === kinetic.motorPartId);
-  const motorWrap = motorPart ? buildGearedMotorWrap(motorPart, { floorZMm: FLOOR_Z_MM, dropFeet: false }) : { paths: [], joints: [], collarCorners: [] };
+  const motorWrap = motorPart
+    ? buildGearedMotorWrap(motorPart, {
+        floorZMm: FLOOR_Z_MM,
+        dropFeet: false,
+        wireRadiusClearMm: TOWER_WIRE_DIA_MM * 0.5 + 0.05,
+      })
+    : { paths: [], joints: [], collarCorners: [] };
   const motorTiePaths: V3[][] = [];
   if (motorWrap.collarCorners.length >= 2) {
-    // Solder the tucked N20 motor wrap directly onto the right A-frame tower legs (zero 90 mm stilt legs!)
+    // Solder the tucked N20 motor wrap directly onto the right A-frame tower legs, stepping around the gearbox flat side
     const frontCollar = motorWrap.collarCorners[1]; // closer to tower (-Y)
     const rearCollar = motorWrap.collarCorners[0];  // rear (+Y)
     const midF: V3 = pt3((cx + rightFootFront[0]) * 0.5, (rightTowerY + rightFootFront[1]) * 0.5, (rightApexBelow[2] + FLOOR_Z_MM) * 0.5);
     const midR: V3 = pt3((cx + rightFootRear[0]) * 0.5, (rightTowerY + rightFootRear[1]) * 0.5, (rightApexBelow[2] + FLOOR_Z_MM) * 0.5);
+    const kneeL: V3 = pt3(frontCollar[0][0], rightTowerY, frontCollar[0][2]);
+    const kneeR: V3 = pt3(frontCollar[1][0], rightTowerY, frontCollar[1][2]);
     motorTiePaths.push(
-      [rightApexBelow, frontCollar[0]],
-      [rightApexBelow, frontCollar[1]],
+      [rightApexBelow, kneeL, frontCollar[0]],
+      [rightApexBelow, kneeR, frontCollar[1]],
       [midF, rearCollar[0]],
       [midR, rearCollar[1]],
     );

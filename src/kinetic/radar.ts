@@ -176,14 +176,20 @@ function buildRadarRotorRestPaths(geom: RadarGeometry): { paths: V3[][]; joints:
     const rotRaceR = geom.bearingRingRadiusMm;
     const rotRaceRing = circlePolyline([cx, cy, geom.rotRaceZ], rotRaceR, [0, 0, 1], 24);
     paths.push(dHubCollar, rotRaceRing);
-    // Two perpendicular diameter bars (21 mm each) lap-soldered 1.2 mm apart in Z (zero X-crossing!)
+    // Two parallel tangent chord bars (>= 20 mm each) hugging outside the 3 mm D-shaft (r = 2.15 mm) and rising cleanly to meet the collar
+    const raceChordX = Math.sqrt(Math.max(1.0, rotRaceR * rotRaceR - chordOffY * chordOffY));
+    const collarTouchZ = r3(geom.couplingZ - 0.65);
     paths.push(
       [
-        pt3(cx - rotRaceR, cy, geom.rotRaceZ),
-        pt3(cx, cy, geom.couplingZ),
-        pt3(cx + rotRaceR, cy, geom.rotRaceZ),
+        pt3(cx - raceChordX, cy - chordOffY, geom.rotRaceZ),
+        pt3(cx, cy - chordOffY, collarTouchZ),
+        pt3(cx + raceChordX, cy - chordOffY, geom.rotRaceZ),
       ],
-      [pt3(cx, cy - rotRaceR, geom.rotRaceZ), pt3(cx, cy + rotRaceR, geom.rotRaceZ)],
+      [
+        pt3(cx - raceChordX, cy + chordOffY, geom.rotRaceZ),
+        pt3(cx, cy + chordOffY, collarTouchZ),
+        pt3(cx + raceChordX, cy + chordOffY, geom.rotRaceZ),
+      ],
     );
 
     const botZ = geom.rotRaceZ;

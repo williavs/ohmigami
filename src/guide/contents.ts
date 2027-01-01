@@ -33,8 +33,8 @@ import type { Piece } from './pieces.ts';
 import { draftingBodyArea, draftingDrawingArea, drawingArea, PAPERS, type Chapter, type PaperName } from './sheets.ts';
 import {
   circuitTitle,
-  DRAFT_NOTE,
-  MOVING_DRAFT_NOTE,
+  START_NOTE,
+  MOVING_START_NOTE,
   plainPartName,
   plainPinName,
   plainStandInNote,
@@ -401,12 +401,12 @@ export function guideAuditData(
   const realArea: Area = { width: draftPage.width - 2, height: Math.max(40, draftPage.height - 2) };
   const mapArea: Area = { width: page.width - 6, height: Math.max(40, page.height - 4) };
   const title = circuitTitle(spec);
-  const draftLine = kineticGuide?.covered ? MOVING_DRAFT_NOTE : DRAFT_NOTE;
+  const startLine = kineticGuide?.covered ? MOVING_START_NOTE : START_NOTE;
   const shop = shoppingList(spec, built, pieces, parts, kineticGuide);
   const coverTexts = [
     title,
     ...(problems.length ? ['DO NOT BUILD', ...problems] : []),
-    draftLine,
+    startLine,
     design.kineticGuide?.covered
       ? `Red plus, black ground, ${frameLegend(built)}brass other wires, blue motion arrows.`
       : 'Red plus, black ground, brass signal.',
@@ -583,7 +583,7 @@ function cover(design: Design, assembly: Assembly, parts: Parts): Chapter {
   const { spec, built, problems, kineticGuide } = design;
   const { pieces, kineticPieces, legConnections } = assembly;
   const title = circuitTitle(spec);
-  const draftLine = kineticGuide?.covered ? MOVING_DRAFT_NOTE : DRAFT_NOTE;
+  const startLine = kineticGuide?.covered ? MOVING_START_NOTE : START_NOTE;
   const shop = shoppingList(spec, built, pieces, parts, kineticGuide);
   const shopRows = shop.map(item =>
     element(
@@ -611,7 +611,7 @@ function cover(design: Design, assembly: Assembly, parts: Parts): Chapter {
       ...(problems.length
         ? [element('div', { class: 'warning' }, heading('Do not build'), ...problems.map(problem => paragraph(problem)))]
         : []),
-      paragraph(draftLine, 'draft'),
+      paragraph(startLine),
       element('div', { class: 'picture' }, pictureOf(built, pieces, legConnections, COVER_PICTURE_SIZE, design.meshes, kineticPieces, kineticGuide, spec).toSvg()),
       paragraph(caption, 'caption'),
       element('div', { class: 'cover-facts' },

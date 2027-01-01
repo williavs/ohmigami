@@ -8,10 +8,10 @@ import type { KineticGuideModel } from '../kinetic/index.ts';
 import type { Built, PartMeta, Parts, Spec, SpecPart } from '../types.ts';
 import { SUPPORT, type Piece, type PinName, wireDiameter } from './pieces.ts';
 
-export const DRAFT_NOTE =
-  'Draft: nobody has built this yet. Check lengths and polarity against your parts and start with a 100 mA bench limit.';
-export const MOVING_DRAFT_NOTE =
-  'Draft: nobody has built this yet. Try each moving part by hand before you add power.';
+export const START_NOTE =
+  'Check lengths and polarity against your parts and start with a 100 mA bench limit.';
+export const MOVING_START_NOTE =
+  'Try each moving part by hand before you add power.';
 
 /** Replaces symbolic inequalities (>= / <=) with plain English ("at least" / "at most") for printed guides. */
 export function plainCompareWords(text: string): string {

@@ -4,13 +4,13 @@ A browser tool for designing bent-wire brass circuit sculptures. Drag real 3D el
 
 Live app: https://williavs.github.io/ohmigami/
 
+Sister tools: [Shellsmith](https://williavs.github.io/shellsmith/) (printed cases) and [Tackjoint](https://williavs.github.io/tackjoint/) (perfboards). [Feedback](https://github.com/williavs/ohmigami/issues/new?labels=feedback)
+
 ![Brass ferris wheel with a motor, a battery and a lit seat on every arm, drawn by Ohmigami](public/gallery/ferris-wheel-3d.png)
 
-## Draft and safety notice
+## Safety
 
-**Draft: nobody has built these yet.** Every circuit, kinetic drive, current figure, and wire-frame strength check in Ohmigami is a software draft and has not been bench-tested in real brass.
-
-**Battery warning:** Do not build bare lithium-ion (18650) or high-current battery circuits from these drafts without cell protection, current limiting, and bench testing. Shorting an unprotected lithium cell can start a fire. Check every resistor value, polarity, and supply limit yourself before applying power.
+**Battery warning:** Do not build bare lithium-ion (18650) or high-current battery circuits without cell protection, current limiting, and bench testing. Shorting an unprotected lithium cell can start a fire. Check every resistor value, polarity, and supply limit yourself before applying power.
 
 ## Run, build, and test
 

@@ -46,6 +46,7 @@ export const HELI_SLIP_RING_RADIUS_MM = 5.5;           // Ø 11.0 mm brass + sli
 export const HELI_SLIP_CONTACT_MAX_RPM = 260;          // 0.15 m/s dry brass-on-brass chatter ceiling on Ø 11.0 mm ring
 export const HELI_RECOMMENDED_MAX_RPM = 60;            // quiet display range (Pololu #1097 150:1 at 3.0-4.2 V runs ~41-58 RPM!)
 export const HELI_BLADE_RESISTOR_TYPE = 'kc-r-axial-din0207-l6-3m';
+const RESISTOR_SIDE_STEP_MM = 3;
 const BLADE_STICK_AND_RES_MASS_G = 0.60;               // ~0.35 g COB stick + ~0.25 g 1/4 W resistor per blade
 
 export type HelicopterGeometry = {
@@ -72,6 +73,8 @@ export type HelicopterGeometry = {
   tailRotorRadiusMm: number;
   finTopPoint: V3;
   motorShaftCenter: V3;
+  motorShaftTip: V3;
+  motorShaftAxis: V3;
 };
 
 function fuselageCrossSection(
@@ -195,7 +198,7 @@ export function resolveHelicopterGeometry(
   const boomEndX = r3(Math.max(minFinClearX + 6.0, boomStartX + 66.0 * scale));
 
   const roofTopZ = fuselageMidZ + fuselageHalfZMm;
-  const lowerBearingZ = r3(Math.max(roofTopZ - 1.5, shaftTipZ + 2.0));
+  const lowerBearingZ = r3(Math.max(roofTopZ + 3.5, shaftTipZ + 5.0));
   const upperBearingZ = r3(lowerBearingZ + 9.0);
   const slipRingZ = r3(upperBearingZ + 6.5);
   const rotorHubZ = r3(upperBearingZ + 12.5);
@@ -237,6 +240,8 @@ export function resolveHelicopterGeometry(
     tailRotorRadiusMm,
     finTopPoint,
     motorShaftCenter: motorShaft ? motorShaft.hubCenter : pt3(mastX, centerY, couplingZ),
+    motorShaftTip: motorShaft ? motorShaft.shaftTip : pt3(mastX, centerY, shaftTipZ),
+    motorShaftAxis: motorShaft ? motorShaft.axis : [0, 0, 1],
   };
 }
 
@@ -257,13 +262,12 @@ export function evaluateHelicopterPose(
     7.0,
   );
 
-  // Direct D-shaft coupling hub at couplingZ driving the vertical rotor mast (grounded through roof bearings!)
-  const coupling = buildShaftCouplingHub([geom.mastX, geom.centerY, geom.couplingZ], mastAxis, {
-    radiusMm: 2.3,
-    halfLengthMm: 2.2,
+  // Stepped D-shaft coupling coil at shaftTip joining the N20 shaft to the butt-jointed vertical rotor mast
+  const coupling = buildShaftCouplingHub(geom.motorShaftTip, geom.motorShaftAxis, {
+    wireDiameterMm: BLADE_WIRE_DIA_MM,
   });
   const mastPaths0: V3[][] = [
-    [pt3(geom.mastX, geom.centerY, geom.couplingZ), pt3(geom.mastX, geom.centerY, geom.rotorHubZ + 2.5)],
+    [coupling.rodButtPoint, pt3(geom.mastX, geom.centerY, geom.rotorHubZ + 2.5)],
     continuousTwoTurnCollar(hubCenter, 1.0, mastAxis, 0.65, 14),
     ...coupling.paths,
     ...blades0.paths,
@@ -356,8 +360,12 @@ export function evaluateHelicopterPose(
       : clampedPin2R;
     const resPin1R = r3(resPin2R - 2 * resLeadHalfSpanMm);
     const resR = r3(resPin1R + resLeadHalfSpanMm);
-    const resPin1Pt0 = pt3(geom.mastX + resPin1R * cosA, geom.centerY + resPin1R * sinA, resPinZ);
-    const resPin2Pt0 = pt3(geom.mastX + resPin2R * cosA, geom.centerY + resPin2R * sinA, resPinZ);
+    // Pin 1 inboard of the mid wire puts the resistor's body in that wire's way: stand the resistor beside it.
+    const resSideMm = resPin1R < stickOuterTabR ? RESISTOR_SIDE_STEP_MM : 0;
+    const besideBlade = (radius: number, z: number): V3 =>
+      pt3(geom.mastX + radius * cosA - resSideMm * sinA, geom.centerY + radius * sinA + resSideMm * cosA, z);
+    const resPin1Pt0 = besideBlade(resPin1R, resPinZ);
+    const resPin2Pt0 = besideBlade(resPin2R, resPinZ);
     const bladeTipPt0 = pt3(geom.mastX + geom.rotorRadiusMm * cosA, geom.centerY + geom.rotorRadiusMm * sinA, geom.rotorHubZ);
     const totalDeg = ((az0 + rotorAngleRad) * 180) / Math.PI;
 
@@ -374,7 +382,7 @@ export function evaluateHelicopterPose(
       pinNets: { A: kinetic.rotorPlusNetName, K: midNetName },
     });
 
-    const resPos0 = pt3(geom.mastX + resR * cosA, geom.centerY + resR * sinA, resZ);
+    const resPos0 = besideBlade(resR, resZ);
     mountedParts.push({
       id: `blade_r_${bladeNum}`,
       partType: HELI_BLADE_RESISTOR_TYPE,
@@ -458,27 +466,51 @@ export function buildHelicopterKinetic(
   const airframePaths: V3[][] = [];
   const airframeJoints: V3[] = [pt3(noseX, centerY, fuselageMidZ)];
 
-  // 1. Clean see-through bubble cockpit & fuselage cage: 6 longitudinal ribs + 4 cross-section rings
+  // 1. Clean see-through bubble cockpit & fuselage cage: 6 longitudinal ribs + 4 cross-section rings + roof hatch around shaft
   const uSamples = [0.0, 0.08, 0.18, 0.30, 0.44, 0.58, 0.72, 0.85, 0.98];
+  const lowerLeftAngle = (-2 * Math.PI) / 3;
+  const lowerRightAngle = -Math.PI / 3;
+  const roofHatchZ = fuselagePoint(geom, 0.44, Math.PI / 2)[2];
+  const roofHatchRing = circlePolyline([mastX, centerY, roofHatchZ], 6.5, [0, 0, 1], 16);
+  airframePaths.push(roofHatchRing);
   const ribAngles = [
     Math.PI / 6,
     Math.PI / 2,
     (5 * Math.PI) / 6,
-    (-5 * Math.PI) / 6,
+    lowerLeftAngle,
     -Math.PI / 2,
-    -Math.PI / 6,
+    lowerRightAngle,
   ];
   for (const angle of ribAngles) {
-    airframePaths.push(uSamples.map(u => fuselagePoint(geom, u, angle)));
+    if (Math.abs(angle - Math.PI / 2) < 1e-6) {
+      // Split the top spine around the roof hatch ring so no stationary cockpit wire touches the turning motor shaft
+      airframePaths.push(
+        [...uSamples.filter(u => u < 0.44).map(u => fuselagePoint(geom, u, angle)), roofHatchRing[12]],
+        [roofHatchRing[4], ...uSamples.filter(u => u > 0.44).map(u => fuselagePoint(geom, u, angle))],
+      );
+    } else {
+      airframePaths.push(uSamples.map(u => fuselagePoint(geom, u, angle)));
+    }
   }
   const ringUs = [0.0, 0.18, 0.44, 0.72, 0.98];
   for (const u of ringUs) {
-    const ring: V3[] = [];
-    for (let i = 0; i <= 12; i++) {
-      ring.push(fuselagePoint(geom, u, (2 * Math.PI * i) / 12 + Math.PI / 6));
+    if (Math.abs(u - 0.44) < 1e-6) {
+      // Open C-ring at u = 0.44 ending on both sides of the roof hatch ring, completely clear of the spinning shaft
+      const cRing: V3[] = [roofHatchRing[0]];
+      for (let i = 3; i <= 13; i++) {
+        cRing.push(fuselagePoint(geom, u, (2 * Math.PI * (i % 12)) / 12 + Math.PI / 6));
+      }
+      cRing.push(roofHatchRing[8]);
+      airframePaths.push(cRing);
+    } else {
+      const ring: V3[] = [];
+      for (let i = 0; i <= 12; i++) {
+        ring.push(fuselagePoint(geom, u, (2 * Math.PI * i) / 12 + Math.PI / 6));
+      }
+      airframePaths.push(ring);
     }
-    airframePaths.push(ring);
     for (const angle of ribAngles) {
+      if (Math.abs(u - 0.44) < 1e-6 && Math.abs(angle - Math.PI / 2) < 1e-6) continue;
       airframeJoints.push(fuselagePoint(geom, u, angle));
     }
   }
@@ -501,7 +533,7 @@ export function buildHelicopterKinetic(
     airframeJoints.push(runner[0], runner[1], runner[3]);
 
     for (const fu of strutUs) {
-      const ribAngle = side > 0 ? -Math.PI / 6 : (-5 * Math.PI) / 6;
+      const ribAngle = side > 0 ? lowerRightAngle : lowerLeftAngle;
       const topAttach = fuselagePoint(geom, fu, ribAngle);
       const sx = r3(noseX + geom.fuselageLengthMm * fu);
       const botAttach = pt3(sx, sy, FLOOR_Z_MM);
@@ -548,7 +580,7 @@ export function buildHelicopterKinetic(
   const boomBays = 4;
   const tailEndZ = tailRotorCenter[2];
   const boomRootZ = fuselageMidZ + 4.0;
-  const fuseAngles = [(-5 * Math.PI) / 6, -Math.PI / 6, Math.PI / 6, (5 * Math.PI) / 6];
+  const fuseAngles = [lowerLeftAngle, lowerRightAngle, Math.PI / 6, (5 * Math.PI) / 6];
   const boomCorners: V3[][] = [];
   const signs: [number, number][] = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
   // Bay 0 sits directly on the rear fuselage hoop vertices (zero tiny connector stubs!)
@@ -618,7 +650,7 @@ export function buildHelicopterKinetic(
     airframePaths.push(loop);
   }
 
-  // 5b. Welded V-brackets gripping elevated cockpit, landing, and tail LEDs
+  // 5b. Welded V-brackets carrying elevated cockpit, landing, and tail LEDs by their grounded cathode lead below the body
   const allHeliLedIds = [
     ...(kinetic.cockpitLedPartIds ?? []),
     ...(kinetic.landingLedPartIds ?? []),
@@ -627,29 +659,40 @@ export function buildHelicopterKinetic(
   for (const ledId of allHeliLedIds) {
     const ledPart = spec.parts.find(p => p.id === ledId);
     if (!ledPart) continue;
-    const grip = pt3(ledPart.pos[0], ledPart.pos[1] + 2.7, ledPart.pos[2] + 3.5);
+    const cathodeGrip = pt3(ledPart.pos[0] - 1.27, ledPart.pos[1], ledPart.pos[2] + 0.8);
     if (ledId === kinetic.tailLedPartId) {
-      airframePaths.push([tipCorners[0], grip, finTopPoint]);
+      airframePaths.push([tipCorners[0], cathodeGrip, tipCorners[1]]);
     } else if (ledPart.pos[2] > 5) {
-      airframePaths.push([fuselagePoint(geom, 0.18, (-5 * Math.PI) / 6), grip, fuselagePoint(geom, 0.44, (-5 * Math.PI) / 6)]);
+      const clearElbow = pt3(ledPart.pos[0] - 4.5, ledPart.pos[1] - 4.0, ledPart.pos[2] + 0.8);
+      airframePaths.push([
+        fuselagePoint(geom, 0.18, (-5 * Math.PI) / 6),
+        cathodeGrip,
+        clearElbow,
+        fuselagePoint(geom, 0.44, (-5 * Math.PI) / 6),
+      ]);
     } else {
-      airframePaths.push([pt3(skidFrontX, centerY - skidHalfY, FLOOR_Z_MM), grip, pt3(skidFrontX - 9.0, centerY - skidHalfY, FLOOR_Z_MM + 6.0)]);
+      const clearElbow = pt3(ledPart.pos[0] - 1.27, ledPart.pos[1] + 5.8, ledPart.pos[2] + 0.8);
+      airframePaths.push([
+        pt3(skidFrontX, centerY - skidHalfY, FLOOR_Z_MM),
+        clearElbow,
+        cathodeGrip,
+        pt3(skidFrontX - 9.0, centerY - skidHalfY, FLOOR_Z_MM + 6.0),
+      ]);
     }
-    airframeJoints.push(grip);
+    airframeJoints.push(cathodeGrip);
   }
 
-  // 5c. Physical brass ground return strap tying the cabin nose hoop directly to led_landing cathode upper leg
-  // (stays strictly above z = +0.5 so it never crowds the lower routing planes and closes rotor return to supply -)
+  // 5c. Physical brass ground return strap tying the cabin nose hoop directly to led_landing cathode bracket elbow
+  // (stays strictly clear of the LED lens/rim and closes rotor return to supply -)
   const gndTieLed =
     (kinetic.landingLedPartIds ?? []).map(id => spec.parts.find(p => p.id === id)).find(Boolean) ??
     spec.parts.find(p => p.id === 'bat1');
   if (gndTieLed) {
     if (gndTieLed.type === 'led') {
-      // Landing LED cathode leg runs vertically at local [-1.27, 0, -2.5..+3.0]; land at upper leg z = pos.z + 2.5 (5 mm above tip)
-      const noseAnchor = fuselagePoint(geom, 0.18, (-5 * Math.PI) / 6);
-      const tieTarget = pt3(gndTieLed.pos[0] - 1.27, gndTieLed.pos[1], gndTieLed.pos[2] + 2.5);
-      airframePaths.push([noseAnchor, tieTarget]);
-      airframeJoints.push(noseAnchor, tieTarget);
+      const noseAnchor = fuselagePoint(geom, 0.18, lowerLeftAngle);
+      const tieElbow = pt3(gndTieLed.pos[0] - 1.27, gndTieLed.pos[1] + 5.8, gndTieLed.pos[2] + 0.8);
+      airframePaths.push([noseAnchor, tieElbow]);
+      airframeJoints.push(noseAnchor, tieElbow);
     } else if (gndTieLed.type.startsWith('cell18650-tabs') || gndTieLed.type === 'cell18650-protected-tabs') {
       const skidTiePt = pt3(skidFrontX, r3(centerY - skidHalfY), FLOOR_Z_MM);
       const tabX = r3(gndTieLed.pos[0] - (gndTieLed.type === 'cell18650-protected-tabs' ? 39.5 : 37.5));

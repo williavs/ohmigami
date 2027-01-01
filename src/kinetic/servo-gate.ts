@@ -174,38 +174,42 @@ export function buildServoGateKinetic(
   const sy = servoPart ? servoPart.pos[1] : 6.0;
   const sz = servoPart ? servoPart.pos[2] : 21.0;
 
-  // 1. Stationary grounded brass servo cradle holding af-1143 rigidly by its sides down to FLOOR_Z_MM
+  // 1. Stationary grounded brass servo cradle hugging the underside and sides of af-1143 (under rot [90,0,0], bottom = sz - 8, sides = sx +- 6)
+  const cradleSideX = 6.85;
+  const cradleBottomZ = r3(sz - 8.85);
+  const cradleFrontY = r3(sy - 15.5);
+  const cradleRearY = r3(sy - 5.0);
   const cradlePaths: V3[][] = [
     [
       pt3(sx - 9.5, sy - 6.0, FLOOR_Z_MM),
-      pt3(sx - 6.2, sy - 7.0, sz - 4.0),
-      pt3(sx + 6.2, sy - 7.0, sz - 4.0),
+      pt3(sx - cradleSideX, cradleRearY, cradleBottomZ),
+      pt3(sx + cradleSideX, cradleRearY, cradleBottomZ),
       pt3(sx + 9.5, sy - 6.0, FLOOR_Z_MM),
     ],
     [
-      pt3(sx - 9.5, sy - 19.0, FLOOR_Z_MM),
-      pt3(sx - 6.2, sy - 18.0, sz - 4.0),
-      pt3(sx + 6.2, sy - 18.0, sz - 4.0),
-      pt3(sx + 9.5, sy - 19.0, FLOOR_Z_MM),
+      pt3(sx - 9.5, sy - 18.0, FLOOR_Z_MM),
+      pt3(sx - cradleSideX, cradleFrontY, cradleBottomZ),
+      pt3(sx + cradleSideX, cradleFrontY, cradleBottomZ),
+      pt3(sx + 9.5, sy - 18.0, FLOOR_Z_MM),
     ],
-    [pt3(sx - 6.2, sy - 7.0, sz - 4.0), pt3(sx - 6.2, sy - 18.0, sz - 4.0)],
-    [pt3(sx + 6.2, sy - 7.0, sz - 4.0), pt3(sx + 6.2, sy - 18.0, sz - 4.0)],
-    [pt3(sx - 6.2, sy - 7.0, sz - 4.0), pt3(sx + 6.2, sy - 18.0, sz - 4.0)],
+    [pt3(sx - cradleSideX, cradleRearY, cradleBottomZ), pt3(sx - cradleSideX, cradleFrontY, cradleBottomZ)],
+    [pt3(sx + cradleSideX, cradleRearY, cradleBottomZ), pt3(sx + cradleSideX, cradleFrontY, cradleBottomZ)],
+    [pt3(sx - cradleSideX, cradleRearY, cradleBottomZ), pt3(sx + cradleSideX, cradleFrontY, cradleBottomZ)],
   ];
   const cradleJoints: V3[] = [
     pt3(sx - 9.5, sy - 6.0, FLOOR_Z_MM),
     pt3(sx + 9.5, sy - 6.0, FLOOR_Z_MM),
-    pt3(sx - 9.5, sy - 19.0, FLOOR_Z_MM),
-    pt3(sx + 9.5, sy - 19.0, FLOOR_Z_MM),
+    pt3(sx - 9.5, sy - 18.0, FLOOR_Z_MM),
+    pt3(sx + 9.5, sy - 18.0, FLOOR_Z_MM),
   ];
 
-  // 2. Stationary brass spring-contact tripod tower rising from wooden base + contactPostPartId to geom.contactBarA..B!
+  // 2. Stationary brass spring-contact tripod tower rising beside the +Y face of contactPostPartId (header ends at +2.54) to geom.contactBarA..B
   const contactPost = spec.parts.find(p => p.id === kinetic.contactPostPartId);
   const postGrip: V3 = contactPost
-    ? pt3(contactPost.pos[0], contactPost.pos[1] + 1.2, contactPost.pos[2] + 1.5)
-    : pt3(geom.contactCenter[0], geom.contactCenter[1] - 4.8, 1.5);
-  const anvilFootL: V3 = pt3(geom.contactCenter[0] - 4.5, postGrip[1] - 3.5, FLOOR_Z_MM);
-  const anvilFootR: V3 = pt3(geom.contactCenter[0] + 4.5, postGrip[1] - 3.5, FLOOR_Z_MM);
+    ? pt3(contactPost.pos[0], contactPost.pos[1] + 3.1, contactPost.pos[2] + 1.5)
+    : pt3(geom.contactCenter[0], geom.contactCenter[1] - 2.9, 1.5);
+  const anvilFootL: V3 = pt3(geom.contactCenter[0] - 4.5, postGrip[1] + 1.5, FLOOR_Z_MM);
+  const anvilFootR: V3 = pt3(geom.contactCenter[0] + 4.5, postGrip[1] + 1.5, FLOOR_Z_MM);
   const anvilFootBack: V3 = pt3(geom.contactCenter[0], geom.contactCenter[1] + 3.5, FLOOR_Z_MM);
   const anvilKnee: V3 = pt3(geom.contactBarA[0], postGrip[1], geom.contactCenter[2] - 4.0);
   const anvilPaths: V3[][] = [

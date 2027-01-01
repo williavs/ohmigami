@@ -91,6 +91,7 @@ export class DetailsSheet {
     this.showDangers(status.dangers);
 
     this.elements.uncheckedEl.textContent = !status.checking && status.faultCount === 0 ? options.uncheckedText : '';
+    (this.elements.uncheckedEl.parentElement as HTMLElement).hidden = !this.elements.uncheckedEl.textContent;
 
     if (options.weak) {
       this.elements.weakList.replaceChildren(

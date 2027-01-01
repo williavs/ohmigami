@@ -9,6 +9,7 @@ export type PartObb = {
   matrix: Mat3;
   localBody: Box6;
   worldBody: Box6;
+  surface?: { mesh: PartMesh; box: Box6 };                      // the real shape and its whole box, leads included
 };
 
 const BODY_BOX_CACHE = new WeakMap<PartMesh, Box6>();
@@ -131,6 +132,7 @@ export function makePartObb(
     matrix: rotMatrix(rot),
     localBody,
     worldBody: placedBox3(pos, rot, localBody),
+    surface: mesh && { mesh, box: meta.box },
   };
 }
 

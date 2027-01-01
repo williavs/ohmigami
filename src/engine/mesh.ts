@@ -371,15 +371,6 @@ export function wireMeshOverlap(
   let bestCount = 0;
   let hitAt: V3 | undefined;
 
-  const isTip = (p: V3): boolean => {
-    if (!skipLeads) return false;
-    for (const lead of skipLeads) {
-      const dx = p[0] - lead.tip[0], dy = p[1] - lead.tip[1], dz = p[2] - lead.tip[2];
-      if (dx * dx + dy * dy + dz * dz < 0.04) return true;
-    }
-    return false;
-  };
-
   const nearOwnLead = (wp: V3): boolean => {
     if (!skipLeads) return false;
     for (const lead of skipLeads) {
@@ -408,7 +399,6 @@ export function wireMeshOverlap(
   for (const poly of paths) {
     for (let k = 0; k < poly.length - 1; k++) {
       const wa = poly[k], wb = poly[k + 1];
-      if (skipLeads && (isTip(wa) || isTip(wb))) continue;
 
       const la = worldToLocal(partPos, partRot, wa);
       const lb = worldToLocal(partPos, partRot, wb);
@@ -509,7 +499,7 @@ export function wireMeshOverlap(
     const jy0 = localBox[2] - jr, jy1 = localBox[3] + jr;
     const jz0 = localBox[4] - jr, jz1 = localBox[5] + jr;
     for (const jw of joints) {
-      if (skipLeads && (isTip(jw) || nearOwnLead(jw))) continue;
+      if (skipLeads && nearOwnLead(jw)) continue;
       const jl = worldToLocal(partPos, partRot, jw);
       if (jl[0] < jx0 || jl[0] > jx1 || jl[1] < jy0 || jl[1] > jy1 || jl[2] < jz0 || jl[2] > jz1) {
         continue;
