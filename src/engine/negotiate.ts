@@ -13,6 +13,7 @@ import {
   KEEP_APART_RATE_SCALE,
   MAX_KEEP_APART_RATE_INT,
   maxParallelCloseLengthMm,
+  measureRedBlackProximity,
   OVERHANG_MAX_DZ_MM,
   OVERHANG_XY_GAP_MM,
   parallelKeepApartRateInt,
@@ -20,7 +21,7 @@ import {
 } from './keep-apart.ts';
 import type { PartObb } from './obb.ts';
 import { makePartObb, pointInObb, rayExitLocalBox, segmentClosest3, segmentHitsObb, segmentMinDist3 } from './obb.ts';
-import type { RoundObstacleContext } from './round.ts';
+import type { PartLegGroup, RoundObstacleContext, SegmentBoxGroup } from './round.ts';
 import {
   countRawBends,
   dist3Mm,
@@ -111,12 +112,19 @@ export type TogetherNetResult = {
   joints: V3[];
 };
 
+export type RouteWorkCounts = {
+  keepApartEdgeChecks: number;
+  netsRouted: number;
+  netsRounded: number;
+};
+
 export type TogetherResult = {
   nets: TogetherNetResult[];
   heights: Record<string, number>;
   state: TogetherState;
   timedOut?: boolean;
   work: BuiltWork;
+  counts: RouteWorkCounts;
 };
 
 type PitchPair = {
@@ -156,6 +164,22 @@ type CachedNetState = {
   hadFault: boolean;
 };
 
+type FastNetCache = {
+  rawBox: Box6;
+  validatedClear: boolean;
+  roundedRouted?: V3[][];
+  roundedJoints?: V3[];
+  roundedBox?: Box6;
+};
+
+type FastRouteCache = {
+  cachedFrame: FrameResult;
+  supportSig: string;
+  cleanPairwise: boolean;
+  pinLegBoxesByPart: Map<string, Box6>;
+  netsByName: Map<string, FastNetCache>;
+};
+
 export type TogetherState = {
   style: RouterStyle;
   frameParams: FrameParams | null;
@@ -169,6 +193,7 @@ export type TogetherState = {
 };
 
 const TOGETHER_STATE_CACHE = new WeakMap<Built, TogetherState>();
+const FAST_ROUTE_CACHE = new WeakMap<TogetherState, FastRouteCache>();
 
 export function storeTogetherState(built: Built, state: TogetherState): void {
   TOGETHER_STATE_CACHE.set(built, state);
@@ -681,7 +706,25 @@ function segmentsClash(
   netB: number,
   pitchPairs: PitchPair[],
 ): boolean {
+  if (segsA.length === 0 || segsB.length === 0) return false;
   const eps = 1e-4;
+  // Cheap net-level AABB reject before quadratic segment checks
+  let bx0 = Infinity, bx1 = -Infinity, by0 = Infinity, by1 = -Infinity, bz0 = Infinity, bz1 = -Infinity, maxBR = 0;
+  for (let j = 0; j < segsB.length; j++) {
+    const b = segsB[j];
+    const r = b.radiusMm;
+    if (r > maxBR) maxBR = r;
+    const x0 = b.start[0] < b.end[0] ? b.start[0] : b.end[0];
+    const x1 = b.start[0] > b.end[0] ? b.start[0] : b.end[0];
+    const y0 = b.start[1] < b.end[1] ? b.start[1] : b.end[1];
+    const y1 = b.start[1] > b.end[1] ? b.start[1] : b.end[1];
+    const z0 = b.start[2] < b.end[2] ? b.start[2] : b.end[2];
+    const z1 = b.start[2] > b.end[2] ? b.start[2] : b.end[2];
+    if (x0 < bx0) bx0 = x0; if (x1 > bx1) bx1 = x1;
+    if (y0 < by0) by0 = y0; if (y1 > by1) by1 = y1;
+    if (z0 < bz0) bz0 = z0; if (z1 > bz1) bz1 = z1;
+  }
+
   for (let i = 0; i < segsA.length; i++) {
     const a = segsA[i];
     const ax0 = a.start[0] < a.end[0] ? a.start[0] : a.end[0];
@@ -690,6 +733,10 @@ function segmentsClash(
     const ay1 = a.start[1] > a.end[1] ? a.start[1] : a.end[1];
     const az0 = a.start[2] < a.end[2] ? a.start[2] : a.end[2];
     const az1 = a.start[2] > a.end[2] ? a.start[2] : a.end[2];
+    const netPad = a.radiusMm + maxBR + minMetalGapMm;
+    if (bx0 > ax1 + netPad || bx1 < ax0 - netPad) continue;
+    if (by0 > ay1 + netPad || by1 < ay0 - netPad) continue;
+    if (bz0 > az1 + netPad || bz1 < az0 - netPad) continue;
     for (let j = 0; j < segsB.length; j++) {
       const b = segsB[j];
       const pad = a.radiusMm + b.radiusMm + minMetalGapMm;
@@ -728,16 +775,38 @@ function validateNetPaths(
   if (paths.length === 0) return false;
   const allPolys = framePaths.length > 0 ? [...paths, ...framePaths] : paths;
 
-  // Verify every pin tip of this net is reached within 0.01 mm and forms one connected component.
+  // Precompute per-polyline AABBs once for tip matching and connectivity BFS
   const polyCount = allPolys.length;
+  const polyBoxes = new Float64Array(polyCount * 6);
+  for (let pIdx = 0; pIdx < polyCount; pIdx++) {
+    const poly = allPolys[pIdx];
+    let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+    for (let k = 0; k < poly.length; k++) {
+      const pt = poly[k];
+      if (pt[0] < x0) x0 = pt[0]; if (pt[0] > x1) x1 = pt[0];
+      if (pt[1] < y0) y0 = pt[1]; if (pt[1] > y1) y1 = pt[1];
+      if (pt[2] < z0) z0 = pt[2]; if (pt[2] > z1) z1 = pt[2];
+    }
+    const off = pIdx * 6;
+    polyBoxes[off] = x0; polyBoxes[off + 1] = x1;
+    polyBoxes[off + 2] = y0; polyBoxes[off + 3] = y1;
+    polyBoxes[off + 4] = z0; polyBoxes[off + 5] = z1;
+  }
+
+  // Verify every pin tip of this net is reached within 0.01 mm and forms one connected component.
   const tipPolyIdx: number[] = [];
   for (const pin of netPins) {
+    const tx = pin.tip[0], ty = pin.tip[1], tz = pin.tip[2];
     let found = -1;
     for (let pIdx = 0; pIdx < polyCount; pIdx++) {
+      const off = pIdx * 6;
+      if (tx < polyBoxes[off] - 0.01 || tx > polyBoxes[off + 1] + 0.01) continue;
+      if (ty < polyBoxes[off + 2] - 0.01 || ty > polyBoxes[off + 3] + 0.01) continue;
+      if (tz < polyBoxes[off + 4] - 0.01 || tz > polyBoxes[off + 5] + 0.01) continue;
       const poly = allPolys[pIdx];
       for (let sIdx = 0; sIdx < poly.length - 1; sIdx++) {
         const d = segmentMinDist3(
-          pin.tip[0], pin.tip[1], pin.tip[2], pin.tip[0], pin.tip[1], pin.tip[2],
+          tx, ty, tz, tx, ty, tz,
           poly[sIdx][0], poly[sIdx][1], poly[sIdx][2], poly[sIdx + 1][0], poly[sIdx + 1][1], poly[sIdx + 1][2],
         );
         if (d < 0.01) { found = pIdx; break; }
@@ -754,8 +823,16 @@ function validateNetPaths(
     while (queue.length > 0) {
       const curr = queue.pop()!;
       const polyA = allPolys[curr];
+      const aOff = curr * 6;
+      const ax0 = polyBoxes[aOff] - touchTolMm, ax1 = polyBoxes[aOff + 1] + touchTolMm;
+      const ay0 = polyBoxes[aOff + 2] - touchTolMm, ay1 = polyBoxes[aOff + 3] + touchTolMm;
+      const az0 = polyBoxes[aOff + 4] - touchTolMm, az1 = polyBoxes[aOff + 5] + touchTolMm;
       for (let other = 0; other < polyCount; other++) {
         if (visited[other]) continue;
+        const bOff = other * 6;
+        if (polyBoxes[bOff + 1] < ax0 || polyBoxes[bOff] > ax1) continue;
+        if (polyBoxes[bOff + 3] < ay0 || polyBoxes[bOff + 2] > ay1) continue;
+        if (polyBoxes[bOff + 5] < az0 || polyBoxes[bOff + 4] > az1) continue;
         const polyB = allPolys[other];
         let touches = false;
         outer: for (let i = 0; i < polyA.length - 1; i++) {
@@ -785,10 +862,80 @@ function validateNetPaths(
 
   const bodyMargin = wireRadiusMm + bodyClearMm;
   const segs = extractSegments(paths, wireRadiusMm);
+  if (segs.length === 0) return true;
 
-  for (const seg of segs) {
+  // Net-level AABB for cheap obstacle filtering
+  let nx0 = Infinity, nx1 = -Infinity, ny0 = Infinity, ny1 = -Infinity, nz0 = Infinity, nz1 = -Infinity;
+  for (let i = 0; i < segs.length; i++) {
+    const s = segs[i];
+    const x0 = s.start[0] < s.end[0] ? s.start[0] : s.end[0];
+    const x1 = s.start[0] > s.end[0] ? s.start[0] : s.end[0];
+    const y0 = s.start[1] < s.end[1] ? s.start[1] : s.end[1];
+    const y1 = s.start[1] > s.end[1] ? s.start[1] : s.end[1];
+    const z0 = s.start[2] < s.end[2] ? s.start[2] : s.end[2];
+    const z1 = s.start[2] > s.end[2] ? s.start[2] : s.end[2];
+    if (x0 < nx0) nx0 = x0; if (x1 > nx1) nx1 = x1;
+    if (y0 < ny0) ny0 = y0; if (y1 > ny1) ny1 = y1;
+    if (z0 < nz0) nz0 = z0; if (z1 > nz1) nz1 = z1;
+  }
+
+  const nearObbs: PartObb[] = [];
+  for (let i = 0; i < obbs.length; i++) {
+    const obb = obbs[i];
+    const wb = obb.worldBody;
+    if (wb[1] < nx0 - bodyMargin || wb[0] > nx1 + bodyMargin) continue;
+    if (wb[3] < ny0 - bodyMargin || wb[2] > ny1 + bodyMargin) continue;
+    if (wb[5] < nz0 - bodyMargin || wb[4] > nz1 + bodyMargin) continue;
+    nearObbs.push(obb);
+  }
+
+  const nearSupports: FrameSegment[] = [];
+  for (let i = 0; i < supportSegments.length; i++) {
+    const sup = supportSegments[i];
+    const pad = wireRadiusMm + sup.radiusMm + minMetalGapMm;
+    if ((sup.start[0] > nx1 + pad && sup.end[0] > nx1 + pad) || (sup.start[0] < nx0 - pad && sup.end[0] < nx0 - pad)) continue;
+    if ((sup.start[1] > ny1 + pad && sup.end[1] > ny1 + pad) || (sup.start[1] < ny0 - pad && sup.end[1] < ny0 - pad)) continue;
+    if ((sup.start[2] > nz1 + pad && sup.end[2] > nz1 + pad) || (sup.start[2] < nz0 - pad && sup.end[2] < nz0 - pad)) continue;
+    nearSupports.push(sup);
+  }
+
+  const nearForeignLegs: { pin: PinInfo; leg: FrameSegment; x0: number; x1: number; y0: number; y1: number; z0: number; z1: number; pad: number }[] = [];
+  for (let i = 0; i < allPins.length; i++) {
+    const pin = allPins[i];
+    if (pin.netIndex === netIdx) continue;
+    const legs = pin.legs;
+    for (let li = 0; li < legs.length; li++) {
+      const leg = legs[li];
+      const pad = wireRadiusMm + leg.radiusMm + minMetalGapMm;
+      const lx0 = leg.start[0] < leg.end[0] ? leg.start[0] : leg.end[0];
+      const lx1 = leg.start[0] > leg.end[0] ? leg.start[0] : leg.end[0];
+      if (lx0 > nx1 + pad || lx1 < nx0 - pad) continue;
+      const ly0 = leg.start[1] < leg.end[1] ? leg.start[1] : leg.end[1];
+      const ly1 = leg.start[1] > leg.end[1] ? leg.start[1] : leg.end[1];
+      if (ly0 > ny1 + pad || ly1 < ny0 - pad) continue;
+      const lz0 = leg.start[2] < leg.end[2] ? leg.start[2] : leg.end[2];
+      const lz1 = leg.start[2] > leg.end[2] ? leg.start[2] : leg.end[2];
+      if (lz0 > nz1 + pad || lz1 < nz0 - pad) continue;
+      nearForeignLegs.push({ pin, leg, x0: lx0, x1: lx1, y0: ly0, y1: ly1, z0: lz0, z1: lz1, pad });
+    }
+  }
+
+  for (let sIdx = 0; sIdx < segs.length; sIdx++) {
+    const seg = segs[sIdx];
+    const sx0 = seg.start[0] < seg.end[0] ? seg.start[0] : seg.end[0];
+    const sx1 = seg.start[0] > seg.end[0] ? seg.start[0] : seg.end[0];
+    const sy0 = seg.start[1] < seg.end[1] ? seg.start[1] : seg.end[1];
+    const sy1 = seg.start[1] > seg.end[1] ? seg.start[1] : seg.end[1];
+    const sz0 = seg.start[2] < seg.end[2] ? seg.start[2] : seg.end[2];
+    const sz1 = seg.start[2] > seg.end[2] ? seg.start[2] : seg.end[2];
+
     // Check part OBBs (a segment at one of this net's own pins on that part is held to the part's real surface instead)
-    for (const obb of obbs) {
+    for (let i = 0; i < nearObbs.length; i++) {
+      const obb = nearObbs[i];
+      const wb = obb.worldBody;
+      if (wb[1] < sx0 - bodyMargin || wb[0] > sx1 + bodyMargin) continue;
+      if (wb[3] < sy0 - bodyMargin || wb[2] > sy1 + bodyMargin) continue;
+      if (wb[5] < sz0 - bodyMargin || wb[4] > sz1 + bodyMargin) continue;
       const ownPins = ownPinsByPart.get(obb.id);
       if (ownPins?.some(({ tip }) => dist3Mm(seg.start, tip) < 0.05 || dist3Mm(seg.end, tip) < 0.05)) {
         if (entersOwnBody(seg.start, seg.end, wireRadiusMm * 2, obb, ownPins)) return false;
@@ -799,7 +946,12 @@ function validateNetPaths(
       }
     }
     // Check support posts
-    for (const sup of supportSegments) {
+    for (let i = 0; i < nearSupports.length; i++) {
+      const sup = nearSupports[i];
+      const pad = wireRadiusMm + sup.radiusMm + minMetalGapMm;
+      if ((sup.start[0] > sx1 + pad && sup.end[0] > sx1 + pad) || (sup.start[0] < sx0 - pad && sup.end[0] < sx0 - pad)) continue;
+      if ((sup.start[1] > sy1 + pad && sup.end[1] > sy1 + pad) || (sup.start[1] < sy0 - pad && sup.end[1] < sy0 - pad)) continue;
+      if ((sup.start[2] > sz1 + pad && sup.end[2] > sz1 + pad) || (sup.start[2] < sz0 - pad && sup.end[2] < sz0 - pad)) continue;
       const d = segmentMinDist3(
         seg.start[0], seg.start[1], seg.start[2], seg.end[0], seg.end[1], seg.end[2],
         sup.start[0], sup.start[1], sup.start[2], sup.end[0], sup.end[1], sup.end[2],
@@ -807,17 +959,20 @@ function validateNetPaths(
       if (d - wireRadiusMm - sup.radiusMm < minMetalGapMm - 1e-4) return false;
     }
     // Check foreign pin legs
-    for (const pin of allPins) {
-      if (pin.netIndex === netIdx) continue;
-      for (const leg of pin.legs) {
-        const closest = segmentClosest3(
-          seg.start[0], seg.start[1], seg.start[2], seg.end[0], seg.end[1], seg.end[2],
-          leg.start[0], leg.start[1], leg.start[2], leg.end[0], leg.end[1], leg.end[2],
-        );
-        if (closest.dist - wireRadiusMm - leg.radiusMm < minMetalGapMm - 1e-4) {
-          if (!isPitchExcusedLegHit(closest.dist, closest.midX, closest.midY, closest.midZ, netIdx, pin, pitchPairs)) {
-            return false;
-          }
+    for (let i = 0; i < nearForeignLegs.length; i++) {
+      const item = nearForeignLegs[i];
+      const pad = item.pad;
+      if (item.x0 > sx1 + pad || item.x1 < sx0 - pad) continue;
+      if (item.y0 > sy1 + pad || item.y1 < sy0 - pad) continue;
+      if (item.z0 > sz1 + pad || item.z1 < sz0 - pad) continue;
+      const leg = item.leg;
+      const closest = segmentClosest3(
+        seg.start[0], seg.start[1], seg.start[2], seg.end[0], seg.end[1], seg.end[2],
+        leg.start[0], leg.start[1], leg.start[2], leg.end[0], leg.end[1], leg.end[2],
+      );
+      if (closest.dist - wireRadiusMm - leg.radiusMm < minMetalGapMm - 1e-4) {
+        if (!isPitchExcusedLegHit(closest.dist, closest.midX, closest.midY, closest.midZ, netIdx, item.pin, pitchPairs)) {
+          return false;
         }
       }
     }
@@ -864,8 +1019,12 @@ const GRID_POOL = {
   legOwner: new Int8Array(0),
   occStamp: new Int32Array(0),
   nearStamp: new Int32Array(0),
+  keepApartStampPlus: new Int32Array(0),
+  keepApartStampGround: new Int32Array(0),
   occMark: 0,
   nearMark: 0,
+  keepApartMarkPlus: 0,
+  keepApartMarkGround: 0,
   gCost: new Float64Array(0),
   parent: new Int32Array(0),
   stamp: new Int32Array(0),
@@ -876,7 +1035,7 @@ const GRID_POOL = {
   fullPopsUsed: 0,
 };
 
-function ensureGridBuffers(edgeCount: number): void {
+function ensureGridBuffers(edgeCount: number, clearKeepApart = true): void {
   if (GRID_POOL.wall.length < edgeCount) {
     const cap = edgeCount > 250_000
       ? Math.ceil(edgeCount * 1.1)
@@ -890,15 +1049,21 @@ function ensureGridBuffers(edgeCount: number): void {
     GRID_POOL.legOwner = new Int8Array(cap);
     GRID_POOL.occStamp = new Int32Array(cap);
     GRID_POOL.nearStamp = new Int32Array(cap);
+    GRID_POOL.keepApartStampPlus = new Int32Array(cap);
+    GRID_POOL.keepApartStampGround = new Int32Array(cap);
     GRID_POOL.occMark = 0;
     GRID_POOL.nearMark = 0;
+    GRID_POOL.keepApartMarkPlus = 0;
+    GRID_POOL.keepApartMarkGround = 0;
   }
   GRID_POOL.wall.fill(0, 0, edgeCount);
   GRID_POOL.here.fill(0, 0, edgeCount);
   GRID_POOL.past.fill(0, 0, edgeCount);
   GRID_POOL.nearRun.fill(0, 0, edgeCount);
-  GRID_POOL.keepApartPlus.fill(0, 0, edgeCount);
-  GRID_POOL.keepApartGround.fill(0, 0, edgeCount);
+  if (clearKeepApart) {
+    GRID_POOL.keepApartPlus.fill(0, 0, edgeCount);
+    GRID_POOL.keepApartGround.fill(0, 0, edgeCount);
+  }
   GRID_POOL.legOwner.fill(LEG_NONE, 0, edgeCount);
 }
 
@@ -912,6 +1077,30 @@ function findNearestIndex(arr: Float64Array, value: number): number {
   }
   if (lo > 0 && Math.abs(arr[lo - 1] - value) < Math.abs(arr[lo] - value)) return lo - 1;
   return lo;
+}
+
+/** First index i in [0, arr.length] with arr[i] >= value. */
+function lowerBound(arr: Float64Array, value: number): number {
+  let lo = 0;
+  let hi = arr.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (arr[mid] < value) lo = mid + 1;
+    else hi = mid;
+  }
+  return lo;
+}
+
+/** Last index i in [-1, arr.length - 1] with arr[i] <= value. */
+function upperBoundInclusive(arr: Float64Array, value: number): number {
+  let lo = 0;
+  let hi = arr.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (arr[mid] <= value) lo = mid + 1;
+    else hi = mid;
+  }
+  return lo - 1;
 }
 
 function buildAxisLines(
@@ -1075,7 +1264,7 @@ function buildRoutingGrid(
   const totalNodes = nxy * nz;
   const edgeCount = 3 * totalNodes;
 
-  ensureGridBuffers(edgeCount);
+  ensureGridBuffers(edgeCount, mode === 'full');
   const wall = GRID_POOL.wall;
   const here = GRID_POOL.here;
   const past = GRID_POOL.past;
@@ -1107,27 +1296,20 @@ function buildRoutingGrid(
     loZ: number, hiZ: number,
     visitor: (edgeIdx: number, ax: number, ay: number, az: number, bx: number, by: number, bz: number) => void,
   ): void => {
-    const lo = [loX, loY, loZ];
-    const hi = [hiX, hiY, hiZ];
-    const from = [0, 0, 0];
-    const to = [0, 0, 0];
+    const f0 = lowerBound(linesX, loX);
+    const t0 = upperBoundInclusive(linesX, hiX);
+    const f1 = lowerBound(linesY, loY);
+    const t1 = upperBoundInclusive(linesY, hiY);
+    const f2 = lowerBound(linesZ, loZ);
+    const t2 = upperBoundInclusive(linesZ, hiZ);
     for (let axis = 0; axis < 3; axis++) {
-      const arr = lines[axis];
-      const len = dims[axis];
-      let f = 0;
-      while (f < len && arr[f] < lo[axis]) f++;
-      let t = len - 1;
-      while (t >= 0 && arr[t] > hi[axis]) t--;
-      from[axis] = f;
-      to[axis] = t;
-    }
-    for (let axis = 0; axis < 3; axis++) {
-      const ax0 = axis === 0 ? Math.max(0, from[0] - 1) : from[0];
-      const ax1 = axis === 0 ? Math.min(nx - 2, to[0]) : to[0];
-      const ay0 = axis === 1 ? Math.max(0, from[1] - 1) : from[1];
-      const ay1 = axis === 1 ? Math.min(ny - 2, to[1]) : to[1];
-      const az0 = axis === 2 ? Math.max(0, from[2] - 1) : from[2];
-      const az1 = axis === 2 ? Math.min(nz - 2, to[2]) : to[2];
+      const ax0 = axis === 0 ? Math.max(0, f0 - 1) : f0;
+      const ax1 = axis === 0 ? Math.min(nx - 2, t0) : t0;
+      const ay0 = axis === 1 ? Math.max(0, f1 - 1) : f1;
+      const ay1 = axis === 1 ? Math.min(ny - 2, t1) : t1;
+      const az0 = axis === 2 ? Math.max(0, f2 - 1) : f2;
+      const az1 = axis === 2 ? Math.min(nz - 2, t2) : t2;
+      if (ax0 > ax1 || ay0 > ay1 || az0 > az1) continue;
       const edgeBase = axis * totalNodes;
       for (let zi = az0; zi <= az1; zi++) {
         const z1 = linesZ[zi];
@@ -1231,39 +1413,109 @@ function buildRoutingGrid(
   // Mark edges near every pin's bare-metal legs, solder-joint sphere, and tilted stub so foreign nets stay clear
   const markLegSegment = (seg: FrameSegment, ownerNet: number, ownerPin: PinInfo): void => {
     const pad = wireRadiusMm + seg.radiusMm + minMetalGapMm;
-    visitEdgesInBox(
-      Math.min(seg.start[0], seg.end[0]) - pad, Math.max(seg.start[0], seg.end[0]) + pad,
-      Math.min(seg.start[1], seg.end[1]) - pad, Math.max(seg.start[1], seg.end[1]) + pad,
-      Math.min(seg.start[2], seg.end[2]) - pad, Math.max(seg.start[2], seg.end[2]) + pad,
-      (edgeIdx, ax, ay, az, bx, by, bz) => {
-        const d = segmentMinDist3(ax, ay, az, bx, by, bz, seg.start[0], seg.start[1], seg.start[2], seg.end[0], seg.end[1], seg.end[2]);
-        if (d < pad - 1e-5) {
-          // Skip marking when this edge leaves a pitch-limited neighbour tip without getting closer than the pitch
-          let excusedByPitch = false;
-          for (const pair of pitchPairs) {
-            if (pair.partId !== ownerPin.partId) continue;
-            const otherTip = pair.pinA === ownerPin.pinName ? pair.tipB : pair.pinB === ownerPin.pinName ? pair.tipA : null;
-            if (!otherTip) continue;
-            if (d >= pair.pitchMm - 0.05) {
-              const nearOther =
-                Math.hypot(ax - otherTip[0], ay - otherTip[1], az - otherTip[2]) < 0.35 ||
-                Math.hypot(bx - otherTip[0], by - otherTip[1], bz - otherTip[2]) < 0.35;
-              if (nearOther) { excusedByPitch = true; break; }
+    const padLimit = pad - 1e-5;
+    const padLimitSq = padLimit > 0 ? padLimit * padLimit : 0;
+    const s0 = seg.start[0], s1 = seg.start[1], s2 = seg.start[2];
+    const e0 = seg.end[0], e1 = seg.end[1], e2 = seg.end[2];
+    const sx0 = s0 < e0 ? s0 : e0, sx1 = s0 > e0 ? s0 : e0;
+    const sy0 = s1 < e1 ? s1 : e1, sy1 = s1 > e1 ? s1 : e1;
+    const sz0 = s2 < e2 ? s2 : e2, sz1 = s2 > e2 ? s2 : e2;
+    const dxAbs = sx1 - sx0, dyAbs = sy1 - sy0, dzAbs = sz1 - sz0;
+    const isAxisAligned =
+      (dyAbs < 1e-7 && dzAbs < 1e-7) ||
+      (dxAbs < 1e-7 && dzAbs < 1e-7) ||
+      (dxAbs < 1e-7 && dyAbs < 1e-7);
+
+    let pinPitchRules: { otherTip: V3; pitchMm: number }[] | null = null;
+    for (let i = 0; i < pitchPairs.length; i++) {
+      const pair = pitchPairs[i];
+      if (pair.partId !== ownerPin.partId) continue;
+      const otherTip = pair.pinA === ownerPin.pinName ? pair.tipB : pair.pinB === ownerPin.pinName ? pair.tipA : null;
+      if (!otherTip) continue;
+      if (!pinPitchRules) pinPitchRules = [];
+      pinPitchRules.push({ otherTip, pitchMm: pair.pitchMm });
+    }
+
+    const recordOwner = (edgeIdx: number, d: number, ax: number, ay: number, az: number, bx: number, by: number, bz: number): void => {
+      if (pinPitchRules) {
+        for (let i = 0; i < pinPitchRules.length; i++) {
+          const rule = pinPitchRules[i];
+          if (d >= rule.pitchMm - 0.05) {
+            const ot = rule.otherTip;
+            const nearOther =
+              Math.hypot(ax - ot[0], ay - ot[1], az - ot[2]) < 0.35 ||
+              Math.hypot(bx - ot[0], by - ot[1], bz - ot[2]) < 0.35;
+            if (nearOther) return;
+          }
+        }
+      }
+      const prevOwner = legOwner[edgeIdx];
+      if (prevOwner === LEG_NONE) {
+        legOwner[edgeIdx] = ownerNet;
+      } else if (prevOwner === ownerNet) {
+        // already recorded
+      } else if (prevOwner === LEG_MULTI) {
+        const list = legMulti.get(edgeIdx)!;
+        if (!list.includes(ownerNet)) list.push(ownerNet);
+      } else {
+        legOwner[edgeIdx] = LEG_MULTI;
+        legMulti.set(edgeIdx, [prevOwner, ownerNet]);
+      }
+    };
+
+    if (isAxisAligned) {
+      const f0 = lowerBound(linesX, sx0 - pad);
+      const t0 = upperBoundInclusive(linesX, sx1 + pad);
+      const f1 = lowerBound(linesY, sy0 - pad);
+      const t1 = upperBoundInclusive(linesY, sy1 + pad);
+      const f2 = lowerBound(linesZ, sz0 - pad);
+      const t2 = upperBoundInclusive(linesZ, sz1 + pad);
+      for (let axis = 0; axis < 3; axis++) {
+        const ax0 = axis === 0 ? Math.max(0, f0 - 1) : f0;
+        const ax1 = axis === 0 ? Math.min(nx - 2, t0) : t0;
+        const ay0 = axis === 1 ? Math.max(0, f1 - 1) : f1;
+        const ay1 = axis === 1 ? Math.min(ny - 2, t1) : t1;
+        const az0 = axis === 2 ? Math.max(0, f2 - 1) : f2;
+        const az1 = axis === 2 ? Math.min(nz - 2, t2) : t2;
+        if (ax0 > ax1 || ay0 > ay1 || az0 > az1) continue;
+        const edgeBase = axis * totalNodes;
+        for (let zi = az0; zi <= az1; zi++) {
+          const z1 = linesZ[zi];
+          const z2 = axis === 2 ? linesZ[zi + 1] : z1;
+          const gZ = z2 < sz0 ? sz0 - z2 : z1 > sz1 ? z1 - sz1 : 0;
+          const gZ2 = gZ * gZ;
+          if (gZ2 >= padLimitSq) continue;
+          const zOff = zi * nxy;
+          for (let yi = ay0; yi <= ay1; yi++) {
+            const y1 = linesY[yi];
+            const y2 = axis === 1 ? linesY[yi + 1] : y1;
+            const gY = y2 < sy0 ? sy0 - y2 : y1 > sy1 ? y1 - sy1 : 0;
+            const gYZ2 = gZ2 + gY * gY;
+            if (gYZ2 >= padLimitSq) continue;
+            const yzOff = zOff + yi * nx;
+            for (let xi = ax0; xi <= ax1; xi++) {
+              const x1 = linesX[xi];
+              const x2 = axis === 0 ? linesX[xi + 1] : x1;
+              const gX = x2 < sx0 ? sx0 - x2 : x1 > sx1 ? x1 - sx1 : 0;
+              const dSq = gYZ2 + gX * gX;
+              if (dSq < padLimitSq) {
+                recordOwner(edgeBase + yzOff + xi, pinPitchRules ? Math.sqrt(dSq) : 0, x1, y1, z1, x2, y2, z2);
+              }
             }
           }
-          if (excusedByPitch) return;
-          const prevOwner = legOwner[edgeIdx];
-          if (prevOwner === LEG_NONE) {
-            legOwner[edgeIdx] = ownerNet;
-          } else if (prevOwner === ownerNet) {
-            // already recorded
-          } else if (prevOwner === LEG_MULTI) {
-            const list = legMulti.get(edgeIdx)!;
-            if (!list.includes(ownerNet)) list.push(ownerNet);
-          } else {
-            legOwner[edgeIdx] = LEG_MULTI;
-            legMulti.set(edgeIdx, [prevOwner, ownerNet]);
-          }
+        }
+      }
+      return;
+    }
+
+    visitEdgesInBox(
+      sx0 - pad, sx1 + pad,
+      sy0 - pad, sy1 + pad,
+      sz0 - pad, sz1 + pad,
+      (edgeIdx, ax, ay, az, bx, by, bz) => {
+        const d = segmentMinDist3(ax, ay, az, bx, by, bz, s0, s1, s2, e0, e1, e2);
+        if (d < padLimit) {
+          recordOwner(edgeIdx, d, ax, ay, az, bx, by, bz);
         }
       },
     );
@@ -1288,6 +1540,8 @@ function buildRoutingGrid(
     legOwner, legMulti, doorsByNet, planeZMask,
   };
 }
+
+let activeKeepApartChecks = 0;
 
 function stampKeepApartSegments(
   grid: RoutingGrid,
@@ -1506,47 +1760,424 @@ function stampKeepApartSegments(
     // Short tilted pin stubs (< 2 mm) cannot form a parallel run and would otherwise fall through to the slow 3D box loop.
     if (segLen < 2.0) continue;
 
-    const lo = [minSX - padXY, minSY - padXY, minSZ - padZ];
-    const hi = [maxSX + padXY, maxSY + padXY, maxSZ + padZ];
-    const from = [0, 0, 0];
-    const to = [0, 0, 0];
-    for (let axis = 0; axis < 3; axis++) {
-      const arr = lines[axis];
-      const len = dims[axis];
-      let f = 0;
-      while (f < len && arr[f] < lo[axis]) f++;
-      let t = len - 1;
-      while (t >= 0 && arr[t] > hi[axis]) t--;
-      from[axis] = f;
-      to[axis] = t;
-    }
+    const s0 = seg.start[0], s1 = seg.start[1], s2 = seg.start[2];
+    const e0 = seg.end[0], e1 = seg.end[1], e2 = seg.end[2];
+    const segLen2XY = dx * dx + dy * dy;
+    const isHorizDiag = Math.abs(dz) < 1e-4;
+    const segMidZ = 0.5 * (s2 + e2);
+    const halfSegDz = Math.abs(dz) * 0.5;
+    const isHorizSegForCross = Math.abs(uZ) < 0.35;
 
+    // Exact 2D distance squared between horizontal edge [(x1, y1), (x2, y1)] and 2D segment [(s0, s1), (e0, e1)].
+    const distSqHorizXToSeg2D = (x1: number, x2: number, y1: number): number => {
+      if ((s1 - y1) * (e1 - y1) <= 0 && Math.abs(dy) > 1e-12) {
+        const xCross = s0 + ((y1 - s1) / dy) * dx;
+        if (xCross >= x1 && xCross <= x2) return 0;
+      }
+      const dxS = s0 < x1 ? x1 - s0 : s0 > x2 ? s0 - x2 : 0;
+      let best = dxS * dxS + (s1 - y1) * (s1 - y1);
+      const dxE = e0 < x1 ? x1 - e0 : e0 > x2 ? e0 - x2 : 0;
+      const dE = dxE * dxE + (e1 - y1) * (e1 - y1);
+      if (dE < best) best = dE;
+      if (segLen2XY > 1e-12) {
+        let t1 = ((x1 - s0) * dx + (y1 - s1) * dy) / segLen2XY;
+        if (t1 < 0) t1 = 0; else if (t1 > 1) t1 = 1;
+        const rx1 = x1 - (s0 + t1 * dx), ry1 = y1 - (s1 + t1 * dy);
+        const d1 = rx1 * rx1 + ry1 * ry1;
+        if (d1 < best) best = d1;
+        let t2 = ((x2 - s0) * dx + (y1 - s1) * dy) / segLen2XY;
+        if (t2 < 0) t2 = 0; else if (t2 > 1) t2 = 1;
+        const rx2 = x2 - (s0 + t2 * dx), ry2 = y1 - (s1 + t2 * dy);
+        const d2 = rx2 * rx2 + ry2 * ry2;
+        if (d2 < best) best = d2;
+      }
+      return best;
+    };
+
+    // Exact 2D distance squared between vertical-Y edge [(x1, y1), (x1, y2)] and 2D segment [(s0, s1), (e0, e1)].
+    const distSqHorizYToSeg2D = (x1: number, y1: number, y2: number): number => {
+      if ((s0 - x1) * (e0 - x1) <= 0 && Math.abs(dx) > 1e-12) {
+        const yCross = s1 + ((x1 - s0) / dx) * dy;
+        if (yCross >= y1 && yCross <= y2) return 0;
+      }
+      const dyS = s1 < y1 ? y1 - s1 : s1 > y2 ? s1 - y2 : 0;
+      let best = (s0 - x1) * (s0 - x1) + dyS * dyS;
+      const dyE = e1 < y1 ? y1 - e1 : e1 > y2 ? e1 - y2 : 0;
+      const dE = (e0 - x1) * (e0 - x1) + dyE * dyE;
+      if (dE < best) best = dE;
+      if (segLen2XY > 1e-12) {
+        let t1 = ((x1 - s0) * dx + (y1 - s1) * dy) / segLen2XY;
+        if (t1 < 0) t1 = 0; else if (t1 > 1) t1 = 1;
+        const rx1 = x1 - (s0 + t1 * dx), ry1 = y1 - (s1 + t1 * dy);
+        const d1 = rx1 * rx1 + ry1 * ry1;
+        if (d1 < best) best = d1;
+        let t2 = ((x1 - s0) * dx + (y2 - s1) * dy) / segLen2XY;
+        if (t2 < 0) t2 = 0; else if (t2 > 1) t2 = 1;
+        const rx2 = x1 - (s0 + t2 * dx), ry2 = y2 - (s1 + t2 * dy);
+        const d2 = rx2 * rx2 + ry2 * ry2;
+        if (d2 < best) best = d2;
+      }
+      return best;
+    };
+
+    const rateFromPrecomputed = (
+      isRightAngle: boolean,
+      isHorizEdge: boolean,
+      d3: number,
+      xyGap: number,
+      vDz: number,
+      overlapFrac: number,
+    ): number => {
+      activeKeepApartChecks++;
+      const surfaceGap = d3 > sumR ? d3 - sumR : 0;
+      const inGap3d = surfaceGap < wantedGapMm - 1e-4;
+      const isDirectOverhang =
+        !isRightAngle &&
+        xyGap <= OVERHANG_XY_GAP_MM &&
+        vDz > 0.3 &&
+        vDz <= OVERHANG_MAX_DZ_MM;
+      if (!inGap3d && !isDirectOverhang) return 0;
+      if (isRightAngle) {
+        if (xyGap > OVERHANG_XY_GAP_MM) return 0;
+        if (isHorizEdge && isHorizSegForCross) {
+          const clearZ = vDz - sumR;
+          if (clearZ >= 2.0) return Math.round(0.35 * KEEP_APART_RATE_SCALE);
+          const tight = Math.max(0, 1 - clearZ / 2.0);
+          return Math.round((0.8 + 2.4 * tight) * KEEP_APART_RATE_SCALE);
+        }
+        if (inGap3d) {
+          const closeness = Math.max(0, 1 - surfaceGap / wantedGapMm);
+          return Math.round(1.2 * closeness * KEEP_APART_RATE_SCALE);
+        }
+        return 0;
+      }
+      return parallelKeepApartRateInt(surfaceGap, xyGap, vDz, wantedGapMm, overlapFrac);
+    };
+
+    // Hoist (yi, xi) outside zi for all 3 axes so 2D distance dXY is computed ONCE per XY cell instead of per Z slice.
     for (let axis = 0 as 0 | 1 | 2; axis < 3; axis = (axis + 1) as 0 | 1 | 2) {
-      const ax0 = axis === 0 ? Math.max(0, from[0] - 1) : from[0];
-      const ax1 = axis === 0 ? Math.min(nx - 2, to[0]) : to[0];
-      const ay0 = axis === 1 ? Math.max(0, from[1] - 1) : from[1];
-      const ay1 = axis === 1 ? Math.min(ny - 2, to[1]) : to[1];
-      const az0 = axis === 2 ? Math.max(0, from[2] - 1) : from[2];
-      const az1 = axis === 2 ? Math.min(nz - 2, to[2]) : to[2];
+      const cosPar = Math.abs(axis === 0 ? uX : axis === 1 ? uY : uZ);
+      const isRightAngle = cosPar < 0.35;
+      const rXY = isRightAngle ? padOverXY : padXY;
+      const rXYSq = rXY * rXY;
+      const rZ = isRightAngle ? padXY : padZ;
       const edgeBase = axis * totalNodes;
-      for (let zi = az0; zi <= az1; zi++) {
-        const z1 = linesZ[zi];
-        const z2 = axis === 2 ? linesZ[zi + 1] : z1;
-        const zOff = zi * nxy;
+
+      if (axis === 0) {
+        const azLoAll = lowerBound(linesZ, minSZ - rZ);
+        const azHiAll = upperBoundInclusive(linesZ, maxSZ + rZ);
+        const ay0 = lowerBound(linesY, minSY - rXY);
+        const ay1 = upperBoundInclusive(linesY, maxSY + rXY);
+        if (azLoAll > azHiAll || ay0 > ay1) continue;
         for (let yi = ay0; yi <= ay1; yi++) {
           const y1 = linesY[yi];
-          const y2 = axis === 1 ? linesY[yi + 1] : y1;
-          const yzOff = zOff + yi * nx;
+          let tY0 = 0, tY1 = 1;
+          if (Math.abs(dy) < 1e-9) {
+            if (Math.abs(s1 - y1) > rXY) continue;
+          } else {
+            const a = (y1 - rXY - s1) / dy;
+            const b = (y1 + rXY - s1) / dy;
+            tY0 = Math.max(0, Math.min(a, b));
+            tY1 = Math.min(1, Math.max(a, b));
+            if (tY0 > tY1) continue;
+          }
+          const xLo = Math.min(s0 + tY0 * dx, s0 + tY1 * dx) - rXY;
+          const xHi = Math.max(s0 + tY0 * dx, s0 + tY1 * dx) + rXY;
+          const ax0 = Math.max(0, lowerBound(linesX, xLo) - 1);
+          const ax1 = Math.min(nx - 2, upperBoundInclusive(linesX, xHi));
+          if (ax0 > ax1) continue;
+          const yOff = edgeBase + yi * nx;
+          const yProj = (y1 - s1) * uY;
+          for (let xi = ax0; xi <= ax1; xi++) {
+            const x1 = linesX[xi], x2 = linesX[xi + 1];
+            const dXYSq = distSqHorizXToSeg2D(x1, x2, y1);
+            if (dXYSq >= rXYSq) continue;
+            const dXY = Math.sqrt(dXYSq);
+            const xyGap = dXY > sumR ? dXY - sumR : 0;
+            if (xyGap >= wantedGapMm) continue;
+            if (isRightAngle && xyGap > OVERHANG_XY_GAP_MM) continue;
+
+            if (isHorizDiag) {
+              let overlapFrac = 1;
+              if (!isRightAngle) {
+                const pA = (x1 - s0) * uX + yProj;
+                const pB = (x2 - s0) * uX + yProj;
+                const loP = pA < pB ? pA : pB;
+                const hiP = pA > pB ? pA : pB;
+                const ov = Math.min(hiP, segLen) - Math.max(loP, 0);
+                if (ov <= 0.05) continue;
+                overlapFrac = Math.min(1, ov / Math.max(1e-4, hiP - loP));
+              }
+              const xyOff = yOff + xi;
+              for (let zi = azLoAll; zi <= azHiAll; zi++) {
+                const vDz = Math.abs(linesZ[zi] - segMidZ);
+                if (vDz > OVERHANG_MAX_DZ_MM + sumR) continue;
+                if (xyGap > OVERHANG_XY_GAP_MM && vDz > wantedGapMm + sumR) continue;
+                const d3 = Math.hypot(dXY, vDz);
+                const rateInt = rateFromPrecomputed(isRightAngle, true, d3, xyGap, vDz, overlapFrac);
+                if (rateInt > 0) target[xyOff + zi * nxy] += delta * rateInt;
+              }
+              continue;
+            }
+
+            let az0 = azLoAll, az1 = azHiAll;
+            if (isRightAngle || xyGap > OVERHANG_XY_GAP_MM) {
+              // d3 < padXY is mandatory: narrow Z via |y(t) - y1| <= padXY and x(t) in [x1 - padXY, x2 + padXY]
+              let t3Lo = 0, t3Hi = 1;
+              if (Math.abs(dy) < 1e-9) {
+                if (Math.abs(s1 - y1) > padXY) continue;
+              } else {
+                const a = (y1 - padXY - s1) / dy;
+                const b = (y1 + padXY - s1) / dy;
+                t3Lo = Math.max(t3Lo, Math.min(a, b));
+                t3Hi = Math.min(t3Hi, Math.max(a, b));
+              }
+              if (Math.abs(dx) < 1e-9) {
+                if (s0 < x1 - padXY || s0 > x2 + padXY) continue;
+              } else {
+                const a = (x1 - padXY - s0) / dx;
+                const b = (x2 + padXY - s0) / dx;
+                t3Lo = Math.max(t3Lo, Math.min(a, b));
+                t3Hi = Math.min(t3Hi, Math.max(a, b));
+              }
+              if (t3Lo > t3Hi) continue;
+              const zLo = Math.min(s2 + t3Lo * dz, s2 + t3Hi * dz) - padXY;
+              const zHi = Math.max(s2 + t3Lo * dz, s2 + t3Hi * dz) + padXY;
+              az0 = Math.max(azLoAll, lowerBound(linesZ, zLo));
+              az1 = Math.min(azHiAll, upperBoundInclusive(linesZ, zHi));
+              if (az0 > az1) continue;
+            }
+            const pAxy = (x1 - s0) * uX + yProj;
+            const pBxy = (x2 - s0) * uX + yProj;
+            const xyOff = yOff + xi;
+            for (let zi = az0; zi <= az1; zi++) {
+              const z1 = linesZ[zi];
+              let overlapFrac = 1;
+              if (!isRightAngle) {
+                const zProj = (z1 - s2) * uZ;
+                const pA = pAxy + zProj;
+                const pB = pBxy + zProj;
+                const loP = pA < pB ? pA : pB;
+                const hiP = pA > pB ? pA : pB;
+                const ov = Math.min(hiP, segLen) - Math.max(loP, 0);
+                if (ov <= 0.05) continue;
+                overlapFrac = Math.min(1, ov / Math.max(1e-4, hiP - loP));
+              }
+              const vDz = Math.abs(z1 - segMidZ);
+              if (vDz > OVERHANG_MAX_DZ_MM + sumR) continue;
+              if (xyGap > OVERHANG_XY_GAP_MM && vDz > wantedGapMm + sumR + halfSegDz) continue;
+              const d3 = segmentMinDist3(x1, y1, z1, x2, y1, z1, s0, s1, s2, e0, e1, e2);
+              const rateInt = rateFromPrecomputed(isRightAngle, true, d3, xyGap, vDz, overlapFrac);
+              if (rateInt > 0) target[xyOff + zi * nxy] += delta * rateInt;
+            }
+          }
+        }
+      } else if (axis === 1) {
+        const azLoAll = lowerBound(linesZ, minSZ - rZ);
+        const azHiAll = upperBoundInclusive(linesZ, maxSZ + rZ);
+        const ax0 = lowerBound(linesX, minSX - rXY);
+        const ax1 = upperBoundInclusive(linesX, maxSX + rXY);
+        if (azLoAll > azHiAll || ax0 > ax1) continue;
+        for (let xi = ax0; xi <= ax1; xi++) {
+          const x1 = linesX[xi];
+          let tX0 = 0, tX1 = 1;
+          if (Math.abs(dx) < 1e-9) {
+            if (Math.abs(s0 - x1) > rXY) continue;
+          } else {
+            const a = (x1 - rXY - s0) / dx;
+            const b = (x1 + rXY - s0) / dx;
+            tX0 = Math.max(0, Math.min(a, b));
+            tX1 = Math.min(1, Math.max(a, b));
+            if (tX0 > tX1) continue;
+          }
+          const yLo = Math.min(s1 + tX0 * dy, s1 + tX1 * dy) - rXY;
+          const yHi = Math.max(s1 + tX0 * dy, s1 + tX1 * dy) + rXY;
+          const ay0 = Math.max(0, lowerBound(linesY, yLo) - 1);
+          const ay1 = Math.min(ny - 2, upperBoundInclusive(linesY, yHi));
+          if (ay0 > ay1) continue;
+          const xProj = (x1 - s0) * uX;
+          for (let yi = ay0; yi <= ay1; yi++) {
+            const y1 = linesY[yi], y2 = linesY[yi + 1];
+            const dXYSq = distSqHorizYToSeg2D(x1, y1, y2);
+            if (dXYSq >= rXYSq) continue;
+            const dXY = Math.sqrt(dXYSq);
+            const xyGap = dXY > sumR ? dXY - sumR : 0;
+            if (xyGap >= wantedGapMm) continue;
+            if (isRightAngle && xyGap > OVERHANG_XY_GAP_MM) continue;
+
+            if (isHorizDiag) {
+              let overlapFrac = 1;
+              if (!isRightAngle) {
+                const pA = xProj + (y1 - s1) * uY;
+                const pB = xProj + (y2 - s1) * uY;
+                const loP = pA < pB ? pA : pB;
+                const hiP = pA > pB ? pA : pB;
+                const ov = Math.min(hiP, segLen) - Math.max(loP, 0);
+                if (ov <= 0.05) continue;
+                overlapFrac = Math.min(1, ov / Math.max(1e-4, hiP - loP));
+              }
+              const xyOff = edgeBase + yi * nx + xi;
+              for (let zi = azLoAll; zi <= azHiAll; zi++) {
+                const vDz = Math.abs(linesZ[zi] - segMidZ);
+                if (vDz > OVERHANG_MAX_DZ_MM + sumR) continue;
+                if (xyGap > OVERHANG_XY_GAP_MM && vDz > wantedGapMm + sumR) continue;
+                const d3 = Math.hypot(dXY, vDz);
+                const rateInt = rateFromPrecomputed(isRightAngle, true, d3, xyGap, vDz, overlapFrac);
+                if (rateInt > 0) target[xyOff + zi * nxy] += delta * rateInt;
+              }
+              continue;
+            }
+
+            let az0 = azLoAll, az1 = azHiAll;
+            if (isRightAngle || xyGap > OVERHANG_XY_GAP_MM) {
+              let t3Lo = 0, t3Hi = 1;
+              if (Math.abs(dx) < 1e-9) {
+                if (Math.abs(s0 - x1) > padXY) continue;
+              } else {
+                const a = (x1 - padXY - s0) / dx;
+                const b = (x1 + padXY - s0) / dx;
+                t3Lo = Math.max(t3Lo, Math.min(a, b));
+                t3Hi = Math.min(t3Hi, Math.max(a, b));
+              }
+              if (Math.abs(dy) < 1e-9) {
+                if (s1 < y1 - padXY || s1 > y2 + padXY) continue;
+              } else {
+                const a = (y1 - padXY - s1) / dy;
+                const b = (y2 + padXY - s1) / dy;
+                t3Lo = Math.max(t3Lo, Math.min(a, b));
+                t3Hi = Math.min(t3Hi, Math.max(a, b));
+              }
+              if (t3Lo > t3Hi) continue;
+              const zLo = Math.min(s2 + t3Lo * dz, s2 + t3Hi * dz) - padXY;
+              const zHi = Math.max(s2 + t3Lo * dz, s2 + t3Hi * dz) + padXY;
+              az0 = Math.max(azLoAll, lowerBound(linesZ, zLo));
+              az1 = Math.min(azHiAll, upperBoundInclusive(linesZ, zHi));
+              if (az0 > az1) continue;
+            }
+            const pAxy = xProj + (y1 - s1) * uY;
+            const pBxy = xProj + (y2 - s1) * uY;
+            const xyOff = edgeBase + yi * nx + xi;
+            for (let zi = az0; zi <= az1; zi++) {
+              const z1 = linesZ[zi];
+              let overlapFrac = 1;
+              if (!isRightAngle) {
+                const zProj = (z1 - s2) * uZ;
+                const pA = pAxy + zProj;
+                const pB = pBxy + zProj;
+                const loP = pA < pB ? pA : pB;
+                const hiP = pA > pB ? pA : pB;
+                const ov = Math.min(hiP, segLen) - Math.max(loP, 0);
+                if (ov <= 0.05) continue;
+                overlapFrac = Math.min(1, ov / Math.max(1e-4, hiP - loP));
+              }
+              const vDz = Math.abs(z1 - segMidZ);
+              if (vDz > OVERHANG_MAX_DZ_MM + sumR) continue;
+              if (xyGap > OVERHANG_XY_GAP_MM && vDz > wantedGapMm + sumR + halfSegDz) continue;
+              const d3 = segmentMinDist3(x1, y1, z1, x1, y2, z1, s0, s1, s2, e0, e1, e2);
+              const rateInt = rateFromPrecomputed(isRightAngle, true, d3, xyGap, vDz, overlapFrac);
+              if (rateInt > 0) target[xyOff + zi * nxy] += delta * rateInt;
+            }
+          }
+        }
+      } else {
+        // axis === 2: vertical Z edges have fixed (x1, y1), so compute 2D point-to-segment distance ONCE per (xi, yi).
+        const ay0 = lowerBound(linesY, minSY - rXY);
+        const ay1 = upperBoundInclusive(linesY, maxSY + rXY);
+        const azLoAll = Math.max(0, lowerBound(linesZ, minSZ - rZ) - 1);
+        const azHiAll = Math.min(nz - 2, upperBoundInclusive(linesZ, maxSZ + rZ));
+        if (ay0 > ay1 || azLoAll > azHiAll) continue;
+        for (let yi = ay0; yi <= ay1; yi++) {
+          const y1 = linesY[yi];
+          let tY0 = 0, tY1 = 1;
+          if (Math.abs(dy) < 1e-9) {
+            if (Math.abs(s1 - y1) > rXY) continue;
+          } else {
+            const a = (y1 - rXY - s1) / dy;
+            const b = (y1 + rXY - s1) / dy;
+            tY0 = Math.max(0, Math.min(a, b));
+            tY1 = Math.min(1, Math.max(a, b));
+            if (tY0 > tY1) continue;
+          }
+          const xLo = Math.min(s0 + tY0 * dx, s0 + tY1 * dx) - rXY;
+          const xHi = Math.max(s0 + tY0 * dx, s0 + tY1 * dx) + rXY;
+          const ax0 = lowerBound(linesX, xLo);
+          const ax1 = upperBoundInclusive(linesX, xHi);
+          if (ax0 > ax1) continue;
+          const yProj = (y1 - s1) * uY;
           for (let xi = ax0; xi <= ax1; xi++) {
             const x1 = linesX[xi];
-            const x2 = axis === 0 ? linesX[xi + 1] : x1;
-            const rateInt = edgeKeepApartRateInt(
-              axis, x1, y1, z1, x2, y2, z2,
-              seg, segLen, uX, uY, uZ,
-              wireRadiusMm, wantedGapMm,
-            );
-            if (rateInt > 0) {
-              target[edgeBase + yzOff + xi] += delta * rateInt;
+            const tProj = segLen2XY > 1e-12
+              ? Math.max(0, Math.min(1, ((x1 - s0) * dx + (y1 - s1) * dy) / segLen2XY))
+              : 0;
+            const rx = x1 - (s0 + tProj * dx);
+            const ry = y1 - (s1 + tProj * dy);
+            const dXYSq = rx * rx + ry * ry;
+            if (dXYSq >= rXYSq) continue;
+            const dXY = Math.sqrt(dXYSq);
+            const xyGap = dXY > sumR ? dXY - sumR : 0;
+            if (xyGap >= wantedGapMm) continue;
+            if (isRightAngle && xyGap > OVERHANG_XY_GAP_MM) continue;
+
+            if (isHorizDiag) {
+              const xyOff = edgeBase + yi * nx + xi;
+              for (let zi = azLoAll; zi <= azHiAll; zi++) {
+                const z1 = linesZ[zi], z2 = linesZ[zi + 1];
+                const vDz = Math.abs(0.5 * (z1 + z2) - segMidZ);
+                if (vDz > OVERHANG_MAX_DZ_MM + sumR) continue;
+                const dzGap = segMidZ < z1 ? z1 - segMidZ : segMidZ > z2 ? segMidZ - z2 : 0;
+                const d3 = Math.hypot(dXY, dzGap);
+                const rateInt = rateFromPrecomputed(isRightAngle, false, d3, xyGap, vDz, 1);
+                if (rateInt > 0) target[xyOff + zi * nxy] += delta * rateInt;
+              }
+              continue;
+            }
+
+            let az0 = azLoAll, az1 = azHiAll;
+            if (isRightAngle || xyGap > OVERHANG_XY_GAP_MM) {
+              let t3Lo = 0, t3Hi = 1;
+              if (Math.abs(dx) < 1e-9) {
+                if (Math.abs(s0 - x1) > padXY) continue;
+              } else {
+                const a = (x1 - padXY - s0) / dx;
+                const b = (x1 + padXY - s0) / dx;
+                t3Lo = Math.max(t3Lo, Math.min(a, b));
+                t3Hi = Math.min(t3Hi, Math.max(a, b));
+              }
+              if (Math.abs(dy) < 1e-9) {
+                if (Math.abs(s1 - y1) > padXY) continue;
+              } else {
+                const a = (y1 - padXY - s1) / dy;
+                const b = (y1 + padXY - s1) / dy;
+                t3Lo = Math.max(t3Lo, Math.min(a, b));
+                t3Hi = Math.min(t3Hi, Math.max(a, b));
+              }
+              if (t3Lo > t3Hi) continue;
+              const zLo = Math.min(s2 + t3Lo * dz, s2 + t3Hi * dz) - padXY;
+              const zHi = Math.max(s2 + t3Lo * dz, s2 + t3Hi * dz) + padXY;
+              az0 = Math.max(azLoAll, lowerBound(linesZ, zLo) - 1);
+              az1 = Math.min(azHiAll, upperBoundInclusive(linesZ, zHi));
+              if (az0 > az1) continue;
+            }
+            const xyProj = (x1 - s0) * uX + yProj;
+            const xyOff = edgeBase + yi * nx + xi;
+            for (let zi = az0; zi <= az1; zi++) {
+              const z1 = linesZ[zi], z2 = linesZ[zi + 1];
+              let overlapFrac = 1;
+              if (!isRightAngle) {
+                const pA = xyProj + (z1 - s2) * uZ;
+                const pB = xyProj + (z2 - s2) * uZ;
+                const loP = pA < pB ? pA : pB;
+                const hiP = pA > pB ? pA : pB;
+                const ov = Math.min(hiP, segLen) - Math.max(loP, 0);
+                if (ov <= 0.05) continue;
+                overlapFrac = Math.min(1, ov / Math.max(1e-4, hiP - loP));
+              }
+              const vDz = Math.abs(0.5 * (z1 + z2) - segMidZ);
+              if (vDz > OVERHANG_MAX_DZ_MM + sumR) continue;
+              if (xyGap > OVERHANG_XY_GAP_MM && vDz > wantedGapMm + sumR + (z2 - z1) * 0.5 + halfSegDz) continue;
+              const d3 = segmentMinDist3(x1, y1, z1, x1, y1, z2, s0, s1, s2, e0, e1, e2);
+              const rateInt = rateFromPrecomputed(isRightAngle, false, d3, xyGap, vDz, overlapFrac);
+              if (rateInt > 0) target[xyOff + zi * nxy] += delta * rateInt;
             }
           }
         }
@@ -1566,8 +2197,6 @@ function occupySegmentsOnGrid(
   fastMode = false,
 ): void {
   const { linesX, linesY, linesZ, nx, ny, nz, nxy, totalNodes, here, nearRun } = grid;
-  const lines = [linesX, linesY, linesZ];
-  const dims = [nx, ny, nz];
   if (GRID_POOL.occMark > 1_000_000_000) {
     GRID_POOL.occStamp.fill(0);
     GRID_POOL.occMark = 0;
@@ -1584,54 +2213,205 @@ function occupySegmentsOnGrid(
   for (let sIdx = 0; sIdx < segs.length; sIdx++) {
     const seg = segs[sIdx];
     const pad = seg.radiusMm + wireRadiusMm + minMetalGapMm;
-    const lo = [
-      Math.min(seg.start[0], seg.end[0]) - pad,
-      Math.min(seg.start[1], seg.end[1]) - pad,
-      Math.min(seg.start[2], seg.end[2]) - pad,
-    ];
-    const hi = [
-      Math.max(seg.start[0], seg.end[0]) + pad,
-      Math.max(seg.start[1], seg.end[1]) + pad,
-      Math.max(seg.start[2], seg.end[2]) + pad,
-    ];
-    const from = [0, 0, 0];
-    const to = [0, 0, 0];
-    for (let axis = 0; axis < 3; axis++) {
-      const arr = lines[axis];
-      const len = dims[axis];
-      let f = 0;
-      while (f < len && arr[f] < lo[axis]) f++;
-      let t = len - 1;
-      while (t >= 0 && arr[t] > hi[axis]) t--;
-      from[axis] = f;
-      to[axis] = t;
-    }
+    const padLimit = pad - 1e-5;
+    const padLimitSq = padLimit > 0 ? padLimit * padLimit : 0;
+    const s0 = seg.start[0], s1 = seg.start[1], s2 = seg.start[2];
+    const e0 = seg.end[0], e1 = seg.end[1], e2 = seg.end[2];
+    const sx0 = s0 < e0 ? s0 : e0, sx1 = s0 > e0 ? s0 : e0;
+    const sy0 = s1 < e1 ? s1 : e1, sy1 = s1 > e1 ? s1 : e1;
+    const sz0 = s2 < e2 ? s2 : e2, sz1 = s2 > e2 ? s2 : e2;
 
-    for (let axis = 0; axis < 3; axis++) {
-      const ax0 = axis === 0 ? Math.max(0, from[0] - 1) : from[0];
-      const ax1 = axis === 0 ? Math.min(nx - 2, to[0]) : to[0];
-      const ay0 = axis === 1 ? Math.max(0, from[1] - 1) : from[1];
-      const ay1 = axis === 1 ? Math.min(ny - 2, to[1]) : to[1];
-      const az0 = axis === 2 ? Math.max(0, from[2] - 1) : from[2];
-      const az1 = axis === 2 ? Math.min(nz - 2, to[2]) : to[2];
-      const edgeBase = axis * totalNodes;
-      for (let zi = az0; zi <= az1; zi++) {
-        const z1 = linesZ[zi];
-        const z2 = axis === 2 ? linesZ[zi + 1] : z1;
-        const zOff = zi * nxy;
-        for (let yi = ay0; yi <= ay1; yi++) {
-          const y1 = linesY[yi];
-          const y2 = axis === 1 ? linesY[yi + 1] : y1;
-          const yzOff = zOff + yi * nx;
+    const f0 = lowerBound(linesX, sx0 - pad);
+    const t0 = upperBoundInclusive(linesX, sx1 + pad);
+    const f1 = lowerBound(linesY, sy0 - pad);
+    const t1 = upperBoundInclusive(linesY, sy1 + pad);
+    const f2 = lowerBound(linesZ, sz0 - pad);
+    const t2 = upperBoundInclusive(linesZ, sz1 + pad);
+
+    const dxAbs = sx1 - sx0, dyAbs = sy1 - sy0, dzAbs = sz1 - sz0;
+    const isAxisAligned =
+      (dyAbs < 1e-7 && dzAbs < 1e-7) ||
+      (dxAbs < 1e-7 && dzAbs < 1e-7) ||
+      (dxAbs < 1e-7 && dyAbs < 1e-7);
+
+    if (isAxisAligned) {
+      // Both the segment and every grid edge are axis-aligned, so exact Euclidean distance is 3D interval gap.
+      for (let axis = 0; axis < 3; axis++) {
+        const ax0 = axis === 0 ? Math.max(0, f0 - 1) : f0;
+        const ax1 = axis === 0 ? Math.min(nx - 2, t0) : t0;
+        const ay0 = axis === 1 ? Math.max(0, f1 - 1) : f1;
+        const ay1 = axis === 1 ? Math.min(ny - 2, t1) : t1;
+        const az0 = axis === 2 ? Math.max(0, f2 - 1) : f2;
+        const az1 = axis === 2 ? Math.min(nz - 2, t2) : t2;
+        if (ax0 > ax1 || ay0 > ay1 || az0 > az1) continue;
+        const edgeBase = axis * totalNodes;
+        for (let zi = az0; zi <= az1; zi++) {
+          const z1 = linesZ[zi];
+          const z2 = axis === 2 ? linesZ[zi + 1] : z1;
+          const gZ = z2 < sz0 ? sz0 - z2 : z1 > sz1 ? z1 - sz1 : 0;
+          const gZ2 = gZ * gZ;
+          if (gZ2 >= padLimitSq) continue;
+          const zOff = zi * nxy;
+          for (let yi = ay0; yi <= ay1; yi++) {
+            const y1 = linesY[yi];
+            const y2 = axis === 1 ? linesY[yi + 1] : y1;
+            const gY = y2 < sy0 ? sy0 - y2 : y1 > sy1 ? y1 - sy1 : 0;
+            const gYZ2 = gZ2 + gY * gY;
+            if (gYZ2 >= padLimitSq) continue;
+            const yzOff = zOff + yi * nx;
+            for (let xi = ax0; xi <= ax1; xi++) {
+              const edgeIdx = edgeBase + yzOff + xi;
+              if (occStamp[edgeIdx] === occMark) continue;
+              const x1 = linesX[xi];
+              const x2 = axis === 0 ? linesX[xi + 1] : x1;
+              const gX = x2 < sx0 ? sx0 - x2 : x1 > sx1 ? x1 - sx1 : 0;
+              if (gYZ2 + gX * gX < padLimitSq) {
+                occStamp[edgeIdx] = occMark;
+                here[edgeIdx] += delta;
+              }
+            }
+          }
+        }
+      }
+    } else {
+      const sdx = e0 - s0, sdy = e1 - s1, sdz = e2 - s2;
+      // Exact line-interval narrowing for diagonal segments: any edge within `pad` has a parameter t in [0, 1]
+      // simultaneously within `pad` along X, Y, and Z.
+      // Axis 0 (X edges, fixed y1 & z1)
+      if (f2 <= t2) {
+        const edgeBase = 0;
+        for (let zi = f2; zi <= t2; zi++) {
+          const z1 = linesZ[zi];
+          let tZ0 = 0, tZ1 = 1;
+          if (Math.abs(sdz) < 1e-9) {
+            if (Math.abs(s2 - z1) > pad) continue;
+          } else {
+            const a = (z1 - pad - s2) / sdz, b = (z1 + pad - s2) / sdz;
+            tZ0 = Math.max(0, Math.min(a, b));
+            tZ1 = Math.min(1, Math.max(a, b));
+            if (tZ0 > tZ1) continue;
+          }
+          const yA = s1 + tZ0 * sdy, yB = s1 + tZ1 * sdy;
+          const ay0 = Math.max(f1, lowerBound(linesY, Math.min(yA, yB) - pad));
+          const ay1 = Math.min(t1, upperBoundInclusive(linesY, Math.max(yA, yB) + pad));
+          if (ay0 > ay1) continue;
+          const zOff = zi * nxy;
+          for (let yi = ay0; yi <= ay1; yi++) {
+            const y1 = linesY[yi];
+            let tY0 = tZ0, tY1 = tZ1;
+            if (Math.abs(sdy) < 1e-9) {
+              if (Math.abs(s1 - y1) > pad) continue;
+            } else {
+              const a = (y1 - pad - s1) / sdy, b = (y1 + pad - s1) / sdy;
+              tY0 = Math.max(tY0, Math.min(a, b));
+              tY1 = Math.min(tY1, Math.max(a, b));
+              if (tY0 > tY1) continue;
+            }
+            const xA = s0 + tY0 * sdx, xB = s0 + tY1 * sdx;
+            const ax0 = Math.max(0, lowerBound(linesX, Math.min(xA, xB) - pad) - 1);
+            const ax1 = Math.min(nx - 2, upperBoundInclusive(linesX, Math.max(xA, xB) + pad));
+            if (ax0 > ax1) continue;
+            const yzOff = zOff + yi * nx;
+            for (let xi = ax0; xi <= ax1; xi++) {
+              const edgeIdx = edgeBase + yzOff + xi;
+              if (occStamp[edgeIdx] === occMark) continue;
+              const d = segmentMinDist3(linesX[xi], y1, z1, linesX[xi + 1], y1, z1, s0, s1, s2, e0, e1, e2);
+              if (d < padLimit) {
+                occStamp[edgeIdx] = occMark;
+                here[edgeIdx] += delta;
+              }
+            }
+          }
+        }
+      }
+      // Axis 1 (Y edges, fixed x1 & z1)
+      if (f2 <= t2) {
+        const edgeBase = totalNodes;
+        for (let zi = f2; zi <= t2; zi++) {
+          const z1 = linesZ[zi];
+          let tZ0 = 0, tZ1 = 1;
+          if (Math.abs(sdz) < 1e-9) {
+            if (Math.abs(s2 - z1) > pad) continue;
+          } else {
+            const a = (z1 - pad - s2) / sdz, b = (z1 + pad - s2) / sdz;
+            tZ0 = Math.max(0, Math.min(a, b));
+            tZ1 = Math.min(1, Math.max(a, b));
+            if (tZ0 > tZ1) continue;
+          }
+          const xA = s0 + tZ0 * sdx, xB = s0 + tZ1 * sdx;
+          const ax0 = Math.max(f0, lowerBound(linesX, Math.min(xA, xB) - pad));
+          const ax1 = Math.min(t0, upperBoundInclusive(linesX, Math.max(xA, xB) + pad));
+          if (ax0 > ax1) continue;
+          const zOff = edgeBase + zi * nxy;
           for (let xi = ax0; xi <= ax1; xi++) {
-            const edgeIdx = edgeBase + yzOff + xi;
-            if (occStamp[edgeIdx] === occMark) continue;
             const x1 = linesX[xi];
-            const x2 = axis === 0 ? linesX[xi + 1] : x1;
-            const d = segmentMinDist3(x1, y1, z1, x2, y2, z2, seg.start[0], seg.start[1], seg.start[2], seg.end[0], seg.end[1], seg.end[2]);
-            if (d < pad - 1e-5) {
-              occStamp[edgeIdx] = occMark;
-              here[edgeIdx] += delta;
+            let tX0 = tZ0, tX1 = tZ1;
+            if (Math.abs(sdx) < 1e-9) {
+              if (Math.abs(s0 - x1) > pad) continue;
+            } else {
+              const a = (x1 - pad - s0) / sdx, b = (x1 + pad - s0) / sdx;
+              tX0 = Math.max(tX0, Math.min(a, b));
+              tX1 = Math.min(tX1, Math.max(a, b));
+              if (tX0 > tX1) continue;
+            }
+            const yA = s1 + tX0 * sdy, yB = s1 + tX1 * sdy;
+            const ay0 = Math.max(0, lowerBound(linesY, Math.min(yA, yB) - pad) - 1);
+            const ay1 = Math.min(ny - 2, upperBoundInclusive(linesY, Math.max(yA, yB) + pad));
+            if (ay0 > ay1) continue;
+            for (let yi = ay0; yi <= ay1; yi++) {
+              const edgeIdx = zOff + yi * nx + xi;
+              if (occStamp[edgeIdx] === occMark) continue;
+              const d = segmentMinDist3(x1, linesY[yi], z1, x1, linesY[yi + 1], z1, s0, s1, s2, e0, e1, e2);
+              if (d < padLimit) {
+                occStamp[edgeIdx] = occMark;
+                here[edgeIdx] += delta;
+              }
+            }
+          }
+        }
+      }
+      // Axis 2 (Z edges, fixed x1 & y1)
+      if (f1 <= t1) {
+        const edgeBase = 2 * totalNodes;
+        for (let yi = f1; yi <= t1; yi++) {
+          const y1 = linesY[yi];
+          let tY0 = 0, tY1 = 1;
+          if (Math.abs(sdy) < 1e-9) {
+            if (Math.abs(s1 - y1) > pad) continue;
+          } else {
+            const a = (y1 - pad - s1) / sdy, b = (y1 + pad - s1) / sdy;
+            tY0 = Math.max(0, Math.min(a, b));
+            tY1 = Math.min(1, Math.max(a, b));
+            if (tY0 > tY1) continue;
+          }
+          const xA = s0 + tY0 * sdx, xB = s0 + tY1 * sdx;
+          const ax0 = Math.max(f0, lowerBound(linesX, Math.min(xA, xB) - pad));
+          const ax1 = Math.min(t0, upperBoundInclusive(linesX, Math.max(xA, xB) + pad));
+          if (ax0 > ax1) continue;
+          for (let xi = ax0; xi <= ax1; xi++) {
+            const x1 = linesX[xi];
+            let tX0 = tY0, tX1 = tY1;
+            if (Math.abs(sdx) < 1e-9) {
+              if (Math.abs(s0 - x1) > pad) continue;
+            } else {
+              const a = (x1 - pad - s0) / sdx, b = (x1 + pad - s0) / sdx;
+              tX0 = Math.max(tX0, Math.min(a, b));
+              tX1 = Math.min(tX1, Math.max(a, b));
+              if (tX0 > tX1) continue;
+            }
+            const zA = s2 + tX0 * sdz, zB = s2 + tX1 * sdz;
+            const az0 = Math.max(0, lowerBound(linesZ, Math.min(zA, zB) - pad) - 1);
+            const az1 = Math.min(nz - 2, upperBoundInclusive(linesZ, Math.max(zA, zB) + pad));
+            if (az0 > az1) continue;
+            const xyOff = edgeBase + yi * nx + xi;
+            for (let zi = az0; zi <= az1; zi++) {
+              const edgeIdx = xyOff + zi * nxy;
+              if (occStamp[edgeIdx] === occMark) continue;
+              const d = segmentMinDist3(x1, y1, linesZ[zi], x1, y1, linesZ[zi + 1], s0, s1, s2, e0, e1, e2);
+              if (d < padLimit) {
+                occStamp[edgeIdx] = occMark;
+                here[edgeIdx] += delta;
+              }
             }
           }
         }
@@ -1639,22 +2419,24 @@ function occupySegmentsOnGrid(
     }
 
     // Mark parallel horizontal edges at ~2.54 mm pitch on the same Z plane (Style rule 6)
-    const isHorizX = Math.abs(seg.start[1] - seg.end[1]) < 0.02 && Math.abs(seg.start[2] - seg.end[2]) < 0.02 && Math.abs(seg.start[0] - seg.end[0]) > 0.5;
-    const isHorizY = Math.abs(seg.start[0] - seg.end[0]) < 0.02 && Math.abs(seg.start[2] - seg.end[2]) < 0.02 && Math.abs(seg.start[1] - seg.end[1]) > 0.5;
+    const isHorizX = dyAbs < 0.02 && dzAbs < 0.02 && dxAbs > 0.5;
+    const isHorizY = dxAbs < 0.02 && dzAbs < 0.02 && dyAbs > 0.5;
     if (isHorizX || isHorizY) {
-      const zi = findNearestIndex(linesZ, seg.start[2]);
-      if (Math.abs(linesZ[zi] - seg.start[2]) < 0.05) {
+      const zi = findNearestIndex(linesZ, s2);
+      if (Math.abs(linesZ[zi] - s2) < 0.05) {
         const zOff = zi * nxy;
         if (isHorizX) {
-          const xLo = Math.min(seg.start[0], seg.end[0]);
-          const xHi = Math.max(seg.start[0], seg.end[0]);
-          const segY = seg.start[1];
-          for (let yi = 0; yi < ny; yi++) {
+          const segY = s1;
+          const yiLo = lowerBound(linesY, segY - PARALLEL_PITCH_MAX_MM);
+          const yiHi = upperBoundInclusive(linesY, segY + PARALLEL_PITCH_MAX_MM);
+          const xiLo = Math.max(0, lowerBound(linesX, sx0 + 0.05) - 1);
+          const xiHi = Math.min(nx - 2, upperBoundInclusive(linesX, sx1 - 0.05));
+          for (let yi = yiLo; yi <= yiHi; yi++) {
             const dy = Math.abs(linesY[yi] - segY);
             if (dy < PARALLEL_PITCH_MIN_MM || dy > PARALLEL_PITCH_MAX_MM) continue;
             const yzOff = zOff + yi * nx;
-            for (let xi = 0; xi < nx - 1; xi++) {
-              if (linesX[xi + 1] > xLo + 0.05 && linesX[xi] < xHi - 0.05) {
+            for (let xi = xiLo; xi <= xiHi; xi++) {
+              if (linesX[xi + 1] > sx0 + 0.05 && linesX[xi] < sx1 - 0.05) {
                 const edgeIdx = yzOff + xi;
                 if (nearStamp[edgeIdx] !== nearMark) {
                   nearStamp[edgeIdx] = nearMark;
@@ -1664,15 +2446,17 @@ function occupySegmentsOnGrid(
             }
           }
         } else {
-          const yLo = Math.min(seg.start[1], seg.end[1]);
-          const yHi = Math.max(seg.start[1], seg.end[1]);
-          const segX = seg.start[0];
+          const segX = s0;
+          const xiLo = lowerBound(linesX, segX - PARALLEL_PITCH_MAX_MM);
+          const xiHi = upperBoundInclusive(linesX, segX + PARALLEL_PITCH_MAX_MM);
+          const yiLo = Math.max(0, lowerBound(linesY, sy0 + 0.05) - 1);
+          const yiHi = Math.min(ny - 2, upperBoundInclusive(linesY, sy1 - 0.05));
           const edgeBase = totalNodes;
-          for (let xi = 0; xi < nx; xi++) {
+          for (let xi = xiLo; xi <= xiHi; xi++) {
             const dx = Math.abs(linesX[xi] - segX);
             if (dx < PARALLEL_PITCH_MIN_MM || dx > PARALLEL_PITCH_MAX_MM) continue;
-            for (let yi = 0; yi < ny - 1; yi++) {
-              if (linesY[yi + 1] > yLo + 0.05 && linesY[yi] < yHi - 0.05) {
+            for (let yi = yiLo; yi <= yiHi; yi++) {
+              if (linesY[yi + 1] > sy0 + 0.05 && linesY[yi] < sy1 - 0.05) {
                 const edgeIdx = edgeBase + zOff + yi * nx + xi;
                 if (nearStamp[edgeIdx] !== nearMark) {
                   nearStamp[edgeIdx] = nearMark;
@@ -1861,6 +2645,144 @@ function createAStarScratch(totalNodes: number): AStarScratch {
   return GRID_POOL;
 }
 
+type PreparedKeepApartSeg = {
+  seg: FrameSegment;
+  segLen: number;
+  uX: number; uY: number; uZ: number;
+  minX: number; maxX: number;
+  minY: number; maxY: number;
+  minZ: number; maxZ: number;
+  padXY: number;
+  padZ: number;
+};
+
+type LazyKeepApartLookup = {
+  get: (edgeIdx: number, axis: 0 | 1 | 2, ax: number, ay: number, az: number, bx: number, by: number, bz: number) => number;
+};
+
+const LAZY_KA_CELL_MM = 16.0;
+
+/** 2D XY spatial-hash lazy keep-apart evaluator for fast drags: computes exact edgeKeepApartRateInt only for edges A* visits. */
+function createLazyKeepApart(
+  segs: readonly FrameSegment[],
+  wireRadiusMm: number,
+  wantedGapMm: number,
+  cacheArr: Int16Array,
+  stampArr: Int32Array,
+  mark: number,
+): LazyKeepApartLookup | undefined {
+  if (wantedGapMm <= 0 || segs.length === 0) return undefined;
+  const prepared: PreparedKeepApartSeg[] = [];
+  let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+  for (let i = 0; i < segs.length; i++) {
+    const seg = segs[i];
+    const dx = seg.end[0] - seg.start[0];
+    const dy = seg.end[1] - seg.start[1];
+    const dz = seg.end[2] - seg.start[2];
+    const segLen = Math.hypot(dx, dy, dz);
+    if (segLen < 0.25) continue;
+    const sumR = seg.radiusMm + wireRadiusMm;
+    const padXY = sumR + wantedGapMm + 0.05;
+    const padZ = sumR + Math.max(wantedGapMm, OVERHANG_MAX_DZ_MM) + 0.05;
+    const sMinX = (seg.start[0] < seg.end[0] ? seg.start[0] : seg.end[0]) - padXY;
+    const sMaxX = (seg.start[0] > seg.end[0] ? seg.start[0] : seg.end[0]) + padXY;
+    const sMinY = (seg.start[1] < seg.end[1] ? seg.start[1] : seg.end[1]) - padXY;
+    const sMaxY = (seg.start[1] > seg.end[1] ? seg.start[1] : seg.end[1]) + padXY;
+    const sMinZ = (seg.start[2] < seg.end[2] ? seg.start[2] : seg.end[2]) - padZ;
+    const sMaxZ = (seg.start[2] > seg.end[2] ? seg.start[2] : seg.end[2]) + padZ;
+    if (sMinX < minX) minX = sMinX; if (sMaxX > maxX) maxX = sMaxX;
+    if (sMinY < minY) minY = sMinY; if (sMaxY > maxY) maxY = sMaxY;
+    prepared.push({
+      seg, segLen, uX: dx / segLen, uY: dy / segLen, uZ: dz / segLen,
+      minX: sMinX, maxX: sMaxX, minY: sMinY, maxY: sMaxY, minZ: sMinZ, maxZ: sMaxZ,
+      padXY, padZ,
+    });
+  }
+  if (prepared.length === 0) return undefined;
+  const invCell = 1 / LAZY_KA_CELL_MM;
+  const cols = Math.max(1, Math.min(256, Math.ceil((maxX - minX) * invCell) + 1));
+  const rows = Math.max(1, Math.min(256, Math.ceil((maxY - minY) * invCell) + 1));
+  const cellCount = cols * rows;
+  const counts = new Int32Array(cellCount);
+  for (let i = 0; i < prepared.length; i++) {
+    const p = prepared[i];
+    const c0 = Math.max(0, Math.min(cols - 1, Math.floor((p.minX - minX) * invCell)));
+    const c1 = Math.max(0, Math.min(cols - 1, Math.floor((p.maxX - minX) * invCell)));
+    const r0 = Math.max(0, Math.min(rows - 1, Math.floor((p.minY - minY) * invCell)));
+    const r1 = Math.max(0, Math.min(rows - 1, Math.floor((p.maxY - minY) * invCell)));
+    for (let r = r0; r <= r1; r++) {
+      const base = r * cols;
+      for (let c = c0; c <= c1; c++) counts[base + c]++;
+    }
+  }
+  const starts = new Int32Array(cellCount + 1);
+  for (let i = 0; i < cellCount; i++) starts[i + 1] = starts[i] + counts[i];
+  const indices = new Int32Array(starts[cellCount]);
+  const write = new Int32Array(starts.subarray(0, cellCount));
+  for (let i = 0; i < prepared.length; i++) {
+    const p = prepared[i];
+    const c0 = Math.max(0, Math.min(cols - 1, Math.floor((p.minX - minX) * invCell)));
+    const c1 = Math.max(0, Math.min(cols - 1, Math.floor((p.maxX - minX) * invCell)));
+    const r0 = Math.max(0, Math.min(rows - 1, Math.floor((p.minY - minY) * invCell)));
+    const r1 = Math.max(0, Math.min(rows - 1, Math.floor((p.maxY - minY) * invCell)));
+    for (let r = r0; r <= r1; r++) {
+      const base = r * cols;
+      for (let c = c0; c <= c1; c++) indices[write[base + c]++] = i;
+    }
+  }
+  const segSeen = new Int32Array(prepared.length);
+  let segQueryMark = 0;
+
+  return {
+    get(edgeIdx, axis, ax, ay, az, bx, by, bz) {
+      if (stampArr[edgeIdx] === mark) return cacheArr[edgeIdx];
+      let total = 0;
+      if (bx >= minX && ax <= maxX && by >= minY && ay <= maxY) {
+        const c0 = Math.max(0, Math.min(cols - 1, Math.floor((ax - minX) * invCell)));
+        const c1 = Math.max(0, Math.min(cols - 1, Math.floor((bx - minX) * invCell)));
+        const r0 = Math.max(0, Math.min(rows - 1, Math.floor((ay - minY) * invCell)));
+        const r1 = Math.max(0, Math.min(rows - 1, Math.floor((by - minY) * invCell)));
+        const multiCell = c0 !== c1 || r0 !== r1;
+        const qm = multiCell ? ++segQueryMark : 0;
+        for (let r = r0; r <= r1; r++) {
+          const base = r * cols;
+          for (let c = c0; c <= c1; c++) {
+            const cell = base + c;
+            const end = starts[cell + 1];
+            for (let k = starts[cell]; k < end; k++) {
+              const si = indices[k];
+              if (multiCell) {
+                if (segSeen[si] === qm) continue;
+                segSeen[si] = qm;
+              }
+              const p = prepared[si];
+              if (bx < p.minX || ax > p.maxX || by < p.minY || ay > p.maxY || bz < p.minZ || az > p.maxZ) continue;
+              activeKeepApartChecks++;
+              const rate = edgeKeepApartRateInt(
+                axis, ax, ay, az, bx, by, bz,
+                p.seg, p.segLen, p.uX, p.uY, p.uZ,
+                wireRadiusMm, wantedGapMm,
+              );
+              if (rate > 0) {
+                total += rate;
+                if (total >= MAX_KEEP_APART_RATE_INT) {
+                  total = MAX_KEEP_APART_RATE_INT;
+                  break;
+                }
+              }
+            }
+            if (total >= MAX_KEEP_APART_RATE_INT) break;
+          }
+          if (total >= MAX_KEEP_APART_RATE_INT) break;
+        }
+      }
+      stampArr[edgeIdx] = mark;
+      cacheArr[edgeIdx] = total;
+      return total;
+    },
+  };
+}
+
 /** Stage 6a: zero-allocation 3D A* with shared-plane preference, 2.54 mm parallel discount, and bend alignment. */
 function findShortestPath(
   grid: RoutingGrid,
@@ -1881,6 +2803,7 @@ function findShortestPath(
   hasGroundFrame = true,
   isKinetic = false,
   isPolishRound = false,
+  lazyKeepApart?: LazyKeepApartLookup,
 ): { path: number[] | null; timedOut: boolean; safetyExpired: boolean } {
   const {
     linesX, linesY, linesZ, nx, ny, nz, nxy, totalNodes,
@@ -2094,7 +3017,20 @@ function findShortestPath(
         }
       }
 
-      const keepApartInt = keepApartArr ? keepApartArr[edgeIdx] : 0;
+      const keepApartInt = lazyKeepApart
+        ? lazyKeepApart.get(
+            edgeIdx,
+            axis as 0 | 1 | 2,
+            linesX[cx < mx ? cx : mx],
+            linesY[cy < my ? cy : my],
+            linesZ[cz < mz ? cz : mz],
+            linesX[cx > mx ? cx : mx],
+            linesY[cy > my ? cy : my],
+            linesZ[cz > mz ? cz : mz],
+          )
+        : keepApartArr
+          ? keepApartArr[edgeIdx]
+          : 0;
       let edgeMult = weights.lengthPerMm;
       if (axis < 2) {
         if (!onSharedPlane) edgeMult *= weights.offPlaneMult;
@@ -2185,6 +3121,27 @@ function findNetJoints(paths: V3[][], frameConnect: [V3, V3][], frameJoints: V3[
   return joints;
 }
 
+function makeSegmentBoxGroup(ownerIndex: number, segments: FrameSegment[]): SegmentBoxGroup {
+  let minX = Infinity, maxX = -Infinity;
+  let minY = Infinity, maxY = -Infinity;
+  let minZ = Infinity, maxZ = -Infinity;
+  let maxRadiusMm = 0;
+  for (let i = 0; i < segments.length; i++) {
+    const s = segments[i];
+    if (s.radiusMm > maxRadiusMm) maxRadiusMm = s.radiusMm;
+    const x0 = s.start[0] < s.end[0] ? s.start[0] : s.end[0];
+    const x1 = s.start[0] > s.end[0] ? s.start[0] : s.end[0];
+    const y0 = s.start[1] < s.end[1] ? s.start[1] : s.end[1];
+    const y1 = s.start[1] > s.end[1] ? s.start[1] : s.end[1];
+    const z0 = s.start[2] < s.end[2] ? s.start[2] : s.end[2];
+    const z1 = s.start[2] > s.end[2] ? s.start[2] : s.end[2];
+    if (x0 < minX) minX = x0; if (x1 > maxX) maxX = x1;
+    if (y0 < minY) minY = y0; if (y1 > maxY) maxY = y1;
+    if (z0 < minZ) minZ = z0; if (z1 > maxZ) maxZ = z1;
+  }
+  return { ownerIndex, segments, minX, maxX, minY, maxY, minZ, maxZ, maxRadiusMm };
+}
+
 function buildRoundContext(
   obbs: PartObb[],
   pins: PinInfo[],
@@ -2198,36 +3155,53 @@ function buildRoundContext(
   minMetalGapMm: number,
 ): RoundObstacleContext {
   const netCount = rawPathsByNet.length;
-  const allNetSegs: FrameSegment[][] = rawPathsByNet.map((paths, idx) =>
-    extractNetMetalSegments(
-      paths,
-      idx === frame.frameNetIndex ? frame.finalPaths : idx === frame.plusFrame?.netIndex ? frame.plusFrame.finalPaths : [],
-      netPinsList[idx],
-      wireRadiusMm,
-      jointRadiusMm,
+  const netSegmentGroups: SegmentBoxGroup[] = rawPathsByNet.map((paths, idx) =>
+    makeSegmentBoxGroup(
+      idx,
+      extractNetMetalSegments(
+        paths,
+        idx === frame.frameNetIndex ? frame.finalPaths : idx === frame.plusFrame?.netIndex ? frame.plusFrame.finalPaths : [],
+        netPinsList[idx],
+        wireRadiusMm,
+        jointRadiusMm,
+      ),
     ),
   );
 
-  const foreignLegsByNet: FrameSegment[][] = Array.from({ length: netCount }, () => []);
   const pinTipsByNet: V3[][] = Array.from({ length: netCount }, () => []);
+  const legGroupsByPart = new Map<string, PartLegGroup>();
   for (const pin of pins) {
     if (pin.netIndex >= 0 && pin.netIndex < netCount) {
       pinTipsByNet[pin.netIndex].push(pin.tip);
     }
-    for (let netIdx = 0; netIdx < netCount; netIdx++) {
-      if (pin.netIndex === netIdx) continue;
-      for (const leg of pin.legs) foreignLegsByNet[netIdx].push(leg);
+    if (pin.legs.length === 0) continue;
+    let grp = legGroupsByPart.get(pin.partId);
+    if (!grp) {
+      grp = {
+        pins: [],
+        minX: Infinity, maxX: -Infinity,
+        minY: Infinity, maxY: -Infinity,
+        minZ: Infinity, maxZ: -Infinity,
+        maxRadiusMm: 0,
+      };
+      legGroupsByPart.set(pin.partId, grp);
+    }
+    grp.pins.push({ netIndex: pin.netIndex, legs: pin.legs });
+    for (const s of pin.legs) {
+      if (s.radiusMm > grp.maxRadiusMm) grp.maxRadiusMm = s.radiusMm;
+      const x0 = s.start[0] < s.end[0] ? s.start[0] : s.end[0];
+      const x1 = s.start[0] > s.end[0] ? s.start[0] : s.end[0];
+      const y0 = s.start[1] < s.end[1] ? s.start[1] : s.end[1];
+      const y1 = s.start[1] > s.end[1] ? s.start[1] : s.end[1];
+      const z0 = s.start[2] < s.end[2] ? s.start[2] : s.end[2];
+      const z1 = s.start[2] > s.end[2] ? s.start[2] : s.end[2];
+      if (x0 < grp.minX) grp.minX = x0; if (x1 > grp.maxX) grp.maxX = x1;
+      if (y0 < grp.minY) grp.minY = y0; if (y1 > grp.maxY) grp.maxY = y1;
+      if (z0 < grp.minZ) grp.minZ = z0; if (z1 > grp.maxZ) grp.maxZ = z1;
     }
   }
-
-  const foreignSegmentsByNet: FrameSegment[][] = Array.from({ length: netCount }, (_, netIdx) => {
-    const out: FrameSegment[] = [];
-    for (let other = 0; other < netCount; other++) {
-      if (other === netIdx) continue;
-      for (const seg of allNetSegs[other]) out.push(seg);
-    }
-    return out;
-  });
+  const partLegGroups = [...legGroupsByPart.values()];
+  const supportGroup = makeSegmentBoxGroup(-1, supportSegments);
 
   const pitchZonesByNet: { tipA: V3; tipB: V3; pitchMm: number }[][] = Array.from({ length: netCount }, () => []);
   for (const pair of pitchPairs) {
@@ -2241,9 +3215,9 @@ function buildRoundContext(
 
   return {
     obbs,
-    foreignLegsByNet,
-    supportSegments,
-    foreignSegmentsByNet,
+    partLegGroups,
+    supportGroup,
+    netSegmentGroups,
     wireRadiusMm,
     minMetalGapMm,
     pinTipsByNet,
@@ -2751,8 +3725,13 @@ function strengthenWeakParts(
     if (spineSeg && spineZ > FLOOR_Z_MM + 0.5 && !(target.control && ownGndPins.length === 0)) {
       const cx = Math.max(spineMinX + 2.0, Math.min(spineMaxX - 2.0, target.at[0]));
       const dz = spineZ - FLOOR_Z_MM;
-      if (dz >= 10.2 || input.spec.kinetic) {
+      if (dz >= 10.2) {
         if (!nearFoot(cx, spineY)) pushGndSimple([[[cx, spineY, spineZ], [cx, spineY, FLOOR_Z_MM]]]);
+      } else if (input.spec.kinetic && dz < 3.4) {
+        const footDirection = cx + 11.0 <= spineMaxX ? 1 : -1;
+        const diagonalX = Math.sqrt(Math.max(0, 10.8 * 10.8 - dz * dz));
+        const footX = cx + footDirection * diagonalX;
+        if (!nearFoot(footX, spineY)) pushGndSimple([[[cx, spineY, spineZ], [footX, spineY, FLOOR_Z_MM]]]);
       } else if (!nearFoot(cx, spineY)) {
         const footDir = cx + 8.0 <= spineMaxX ? 1 : -1;
         const footLen = Math.max(7.5, 10.8 - dz);
@@ -2811,7 +3790,7 @@ function strengthenWeakParts(
             }
           }
         }
-        if (lowestZ - FLOOR_Z_MM >= 10.2 || (input.spec.kinetic && lowestZ > FLOOR_Z_MM + 0.5)) {
+        if (lowestZ - FLOOR_Z_MM >= 10.2) {
           pushGndSimple([[[tip[0], tip[1], lowestZ], [tip[0], tip[1], FLOOR_Z_MM]]]);
         } else if (lowestZ - FLOOR_Z_MM >= 3.6) {
           const footLen = Math.max(4.0, 10.8 - (lowestZ - FLOOR_Z_MM));
@@ -2824,15 +3803,15 @@ function strengthenWeakParts(
       if (!target.control) {
         const dirs = gndPin.partId === target.part
           ? splayDirs
-          : (shortVerticalFoot && !input.spec.kinetic ? cardinalSplay : []);
+          : (shortVerticalFoot ? cardinalSplay : []);
         for (const [dx, dy] of dirs) {
           const foot: V3 = [tip[0] + dx, tip[1] + dy, FLOOR_Z_MM];
           if (nearFoot(foot[0], foot[1])) continue;
-          if (input.spec.kinetic || dist3Mm(tip, foot) >= 10.2) pushGndSimple([[tip, foot]]);
+          if (dist3Mm(tip, foot) >= 10.2) pushGndSimple([[tip, foot]]);
         }
         if (gndPin.partId === target.part) {
           const onFrame = nearestPointOnConnect(tip);
-          if (onFrame && (input.spec.kinetic ? dist3Mm(tip, onFrame) > 2.0 : dist3Mm(tip, onFrame) >= 10.2) && dist3Mm(tip, onFrame) < 30.0) {
+          if (onFrame && dist3Mm(tip, onFrame) >= 10.2 && dist3Mm(tip, onFrame) < 30.0) {
             pushGndSimple([[tip, onFrame]]);
           }
         }
@@ -2854,8 +3833,8 @@ function strengthenWeakParts(
         if (
           Math.abs(farEnd[1] - spineY) < 0.1 &&
           Math.abs(farEnd[2] - spineZ) < 0.1 &&
-          (Math.abs(tip[1] - spineY) >= 3.5 || input.spec.kinetic) &&
-          (tip[2] - FLOOR_Z_MM >= 10.2 || input.spec.kinetic)
+          Math.abs(tip[1] - spineY) >= 3.5 &&
+          tip[2] - FLOOR_Z_MM >= 10.2
         ) {
           const pinLeg: V3[] = [tip, [tip[0], tip[1], FLOOR_Z_MM]];
           const extendToFloor = !nearFoot(farEnd[0], spineY) && spineZ > FLOOR_Z_MM + 0.5;
@@ -2865,7 +3844,7 @@ function strengthenWeakParts(
             [farEnd[0], spineY, tip[2]],
             [farEnd[0], spineY, extendToFloor ? FLOOR_Z_MM : spineZ],
           ]);
-          if (input.spec.kinetic || countBendViolations(braceRaw, wireRadiusMm * 2) === 0) {
+          if (countBendViolations(braceRaw, wireRadiusMm * 2) === 0) {
             const braceRounded = roundSingleNetPaths([braceRaw], gndIdx, bendRadiusMm, roundCtx, frame.connectSegments)[0];
             const addedRounded: V3[][] = [pinLeg, braceRounded];
             const nextRaw = curGndRaw.map((p, i) => (i === polyIdx ? braceRaw : p));
@@ -2983,13 +3962,13 @@ function strengthenWeakParts(
             : z0 >= 0
               ? z0 + 0.5
               : Math.min(z1 - 0.5, Math.max(z0 + 0.5, 0.2));
-        // For static sculptures, keep support posts >= 10.2 mm by attaching higher on low-mounted parts when possible.
+        // Keep support posts >= 10.2 mm by attaching higher on low-mounted parts when possible.
         const minLocalZFor10mm = FLOOR_Z_MM + 10.4 - part.pos[2];
-        const zAttach = !input.spec.kinetic && baseAttach < minLocalZFor10mm && z1 - 0.8 > baseAttach
+        const zAttach = baseAttach < minLocalZFor10mm && z1 - 0.8 > baseAttach
           ? Math.min(z1 - 0.8, minLocalZFor10mm)
           : baseAttach;
         const legBuildable = (leg: V3[]): boolean =>
-          Boolean(input.spec.kinetic) || dist3Mm(leg[0], leg[leg.length - 1]) >= 10.2;
+          dist3Mm(leg[0], leg[leg.length - 1]) >= 10.2;
         const inX = Math.min(1.0, (x1 - x0) * 0.15);
         const inY = Math.min(1.0, (y1 - y0) * 0.15);
         const rimX = Math.min(0.25, (x1 - x0) * 0.05);
@@ -3187,6 +4166,12 @@ function strengthenWeakParts(
           }
           if (validEdgeSplayed.length >= 2) {
             supOptions.push({ kind: 'support', legs: [validEdgeSplayed[0], validEdgeSplayed[1]] });
+            if (input.spec.kinetic && validEdgeSplayed.length >= 3) {
+              supOptions.push({ kind: 'support', legs: [validEdgeSplayed[0], validEdgeSplayed[2]] });
+              if (validEdgeSplayed.length >= 4) {
+                supOptions.push({ kind: 'support', legs: [validEdgeSplayed[0], validEdgeSplayed[3]] });
+              }
+            }
           }
         }
       }
@@ -3247,12 +4232,15 @@ export function routeTogether(input: TogetherInput): TogetherResult {
   const supplySides = classifySupplySides(input.spec, input.usableNets, input.partsMeta);
   const styleSpec = STYLES[input.style];
   const prevState = input.prevBuilt ? TOGETHER_STATE_CACHE.get(input.prevBuilt) : undefined;
+  const prevFast = prevState ? FAST_ROUTE_CACHE.get(prevState) : undefined;
   const canWarmStart = Boolean(prevState && prevState.style === input.style);
 
   // Extract support post segments and stationary kinetic frame/belt segments once
   const supportSegments: FrameSegment[] = [...(input.kineticSegments ?? [])];
   for (const sup of input.supports) {
     for (const seg of extractSegments(sup.paths, sup.dia * 0.5)) supportSegments.push(seg);
+    const supJointR = Math.max(input.jointRadiusMm, sup.dia * 0.75);
+    for (const pt of sup.joints) supportSegments.push({ start: pt, end: pt, radiusMm: supJointR });
   }
 
   // Stage 1: oriented boxes and world pins
@@ -3273,7 +4261,134 @@ export function routeTogether(input: TogetherInput): TogetherResult {
     pinCount: netPinsList[idx].length,
     touchesCell18650: netPinsList[idx].some(pin => pin.partType === 'cell18650'),
   }));
-  const frame = buildFrame({
+
+  // Compute per-part pin-leg boxes and detect which parts actually moved since prevBuilt
+  const box6Overlaps = (a: Box6, b: Box6, pad: number): boolean =>
+    a[0] <= b[1] + pad && b[0] <= a[1] + pad &&
+    a[2] <= b[3] + pad && b[2] <= a[3] + pad &&
+    a[4] <= b[5] + pad && b[4] <= a[5] + pad;
+  const boxOfPaths = (paths: readonly V3[][]): Box6 => {
+    let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+    for (let pi = 0; pi < paths.length; pi++) {
+      const poly = paths[pi];
+      for (let k = 0; k < poly.length; k++) {
+        const pt = poly[k];
+        if (pt[0] < x0) x0 = pt[0]; if (pt[0] > x1) x1 = pt[0];
+        if (pt[1] < y0) y0 = pt[1]; if (pt[1] > y1) y1 = pt[1];
+        if (pt[2] < z0) z0 = pt[2]; if (pt[2] > z1) z1 = pt[2];
+      }
+    }
+    return [x0, x1, y0, y1, z0, z1];
+  };
+  const pinLegBoxesByPart = new Map<string, Box6>();
+  for (let i = 0; i < obbs.length; i++) {
+    const obb = obbs[i];
+    pinLegBoxesByPart.set(obb.id, [...obb.worldBody] as Box6);
+  }
+  for (let i = 0; i < pins.length; i++) {
+    const pin = pins[i];
+    const box = pinLegBoxesByPart.get(pin.partId);
+    if (!box) continue;
+    for (let li = 0; li < pin.legs.length; li++) {
+      const leg = pin.legs[li];
+      const r = leg.radiusMm;
+      const lx0 = (leg.start[0] < leg.end[0] ? leg.start[0] : leg.end[0]) - r;
+      const lx1 = (leg.start[0] > leg.end[0] ? leg.start[0] : leg.end[0]) + r;
+      const ly0 = (leg.start[1] < leg.end[1] ? leg.start[1] : leg.end[1]) - r;
+      const ly1 = (leg.start[1] > leg.end[1] ? leg.start[1] : leg.end[1]) + r;
+      const lz0 = (leg.start[2] < leg.end[2] ? leg.start[2] : leg.end[2]) - r;
+      const lz1 = (leg.start[2] > leg.end[2] ? leg.start[2] : leg.end[2]) + r;
+      if (lx0 < box[0]) box[0] = lx0; if (lx1 > box[1]) box[1] = lx1;
+      if (ly0 < box[2]) box[2] = ly0; if (ly1 > box[3]) box[3] = ly1;
+      if (lz0 < box[4]) box[4] = lz0; if (lz1 > box[5]) box[5] = lz1;
+    }
+  }
+  const supportSig = supportSegments.length === 0
+    ? ''
+    : supportSegments.map(s => `${round4(s.start[0])},${round4(s.start[1])},${round4(s.start[2])}:${round4(s.end[0])},${round4(s.end[1])},${round4(s.end[2])}`).join(';');
+  const supportsSame = Boolean(canWarmStart && prevFast && prevFast.supportSig === supportSig);
+
+  const movedPartIds = new Set<string>();
+  const movedNewBoxes: Box6[] = [];
+  const movedOldAndNewBoxes: Box6[] = [];
+  let canUseMovedDiff = false;
+  if (canWarmStart && prevState && prevState.obbs.length === obbs.length) {
+    const prevObbMap = new Map(prevState.obbs.map(o => [o.id, o]));
+    canUseMovedDiff = true;
+    for (let i = 0; i < obbs.length; i++) {
+      const obb = obbs[i];
+      const po = prevObbMap.get(obb.id);
+      if (!po) { canUseMovedDiff = false; break; }
+      if (!samePoint(obb.pos, po.pos) || !samePoint(obb.rot, po.rot)) {
+        movedPartIds.add(obb.id);
+        const curBox = pinLegBoxesByPart.get(obb.id) ?? obb.worldBody;
+        movedNewBoxes.push(curBox);
+        movedOldAndNewBoxes.push(curBox);
+        movedOldAndNewBoxes.push(prevFast?.pinLegBoxesByPart.get(obb.id) ?? po.worldBody);
+      }
+    }
+  }
+
+  // Fast-mode frame reuse (lighthouse only, where rebuilding 20+ lattice masts takes ~3 ms/step):
+  // if no grounded LED moved, supports are unchanged, and every moved part stays strictly inside the
+  // existing frame box (so quantized extents cannot change) and clear of all frame wires, reuse prevFrame.
+  let reusedFrame: FrameResult | null = null;
+  if (
+    input.mode === 'fast' &&
+    input.style === 'lighthouse' &&
+    canWarmStart &&
+    canUseMovedDiff &&
+    supportsSame &&
+    !input.spec.kinetic &&
+    prevFast?.cachedFrame &&
+    prevState?.frameParams
+  ) {
+    const prevFrame = prevFast.cachedFrame;
+    const fp = prevState.frameParams;
+    const sameFrameNet =
+      prevFrame.frameNetIndex >= 0 &&
+      prevFrame.frameNetIndex < frameNetSummaries.length &&
+      frameNetSummaries[prevFrame.frameNetIndex].kind === 'gnd';
+    const isLedMoved = pins.some(
+      pin => movedPartIds.has(pin.partId) && (pin.partType === 'led' || pin.partType.startsWith('kc-led-')),
+    );
+    if (sameFrameNet && !isLedMoved) {
+      let ok = true;
+      const frameClearPad = wireDiaMm + minMetalGapMm + 1.5;
+      // Keep moved parts strictly inside the interior of the existing quantized frame bounds
+      const boundInset = 10.0;
+      for (const pid of movedPartIds) {
+        const obb = obbById.get(pid);
+        if (!obb) { ok = false; break; }
+        const wb = pinLegBoxesByPart.get(pid) ?? obb.worldBody;
+        if (
+          wb[0] < fp.x0Mm + boundInset || wb[1] > fp.x1Mm - boundInset ||
+          wb[2] < fp.y0Mm + boundInset || wb[3] > fp.y1Mm - boundInset
+        ) {
+          ok = false; break;
+        }
+        // Check moved part's OBB + legs against all previous frame segments
+        const checkFramePolys = (polys: V3[][]): boolean => {
+          for (let pi = 0; pi < polys.length; pi++) {
+            const poly = polys[pi];
+            for (let k = 0; k < poly.length - 1; k++) {
+              const a = poly[k], b = poly[k + 1];
+              if ((a[0] > wb[1] + frameClearPad && b[0] > wb[1] + frameClearPad) || (a[0] < wb[0] - frameClearPad && b[0] < wb[0] - frameClearPad)) continue;
+              if ((a[1] > wb[3] + frameClearPad && b[1] > wb[3] + frameClearPad) || (a[1] < wb[2] - frameClearPad && b[1] < wb[2] - frameClearPad)) continue;
+              if ((a[2] > wb[5] + frameClearPad && b[2] > wb[5] + frameClearPad) || (a[2] < wb[4] - frameClearPad && b[2] < wb[4] - frameClearPad)) continue;
+              return false;
+            }
+          }
+          return true;
+        };
+        if (!checkFramePolys(prevFrame.rawPaths)) { ok = false; break; }
+        if (prevFrame.plusFrame && !checkFramePolys(prevFrame.plusFrame.rawPaths)) { ok = false; break; }
+      }
+      if (ok) reusedFrame = prevFrame;
+    }
+  }
+
+  const frame = reusedFrame ?? buildFrame({
     style: input.style,
     obbs,
     pins: pins.map(pin => ({
@@ -3293,6 +4408,7 @@ export function routeTogether(input: TogetherInput): TogetherResult {
   });
 
   // Stage 3b: in full mode (static sculptures), let bendable part legs reach straight down to their net's shared height.
+  // Moving sculptures keep their routed heights so red/black clearances never shrink before Stage 7b cleanup.
   // In fast drag mode, carry over the previous aligned entry ONLY for unmoved pins so static nets never mismatch step 0.
   if (input.mode === 'full' && !input.spec.kinetic) {
     const pitchPinKeys = new Set<string>();
@@ -3301,7 +4417,7 @@ export function routeTogether(input: TogetherInput): TogetherResult {
       pitchPinKeys.add(`${pair.partId}\0${pair.pinB}`);
     }
     alignBendablePinsToNetHeight(
-      netPinsList, frame.frameNetIndex, input.partsMeta, pins, obbs, supportSegments,
+      netPinsList, frame.frameNetIndex, input.partsMeta, pins, obstacleObbs, supportSegments,
       pitchPinKeys, wireDiaMm, input.jointRadiusMm, minMetalGapMm,
     );
   } else if (input.mode === 'fast' && !input.spec.kinetic && canWarmStart && prevState) {
@@ -3378,10 +4494,20 @@ export function routeTogether(input: TogetherInput): TogetherResult {
       if (pinsUnchanged && ownFrameSame && (input.mode === 'fast' || !prevNet.hadFault)) {
         const cloned = prevNet.rawPaths.map(poly => poly.map(pt => [pt[0], pt[1], pt[2]] as V3));
         stretchedFallback[netIdx] = cloned;
-        if (validateNetPaths(
-          cloned, netIdx, curPins, pins, obstacleObbs, supportSegments,
-          frameRawPathsByNet[netIdx], wireRadiusMm, minMetalGapMm, pitchPairs,
-        )) {
+        const prevFastNet = prevFast?.netsByName.get(net.name);
+        const fastClearByBox =
+          input.mode === 'fast' &&
+          canUseMovedDiff &&
+          supportsSame &&
+          prevFastNet?.validatedClear === true &&
+          !movedNewBoxes.some(mb => box6Overlaps(prevFastNet.rawBox, mb, wireRadiusMm + VALIDATE_BODY_CLEAR_MM + minMetalGapMm + 1.0));
+        if (
+          fastClearByBox ||
+          validateNetPaths(
+            cloned, netIdx, curPins, pins, obstacleObbs, supportSegments,
+            frameRawPathsByNet[netIdx], wireRadiusMm, minMetalGapMm, pitchPairs,
+          )
+        ) {
           keptOrStretched[netIdx] = cloned;
           keptLaidLen[netIdx] = prevNet.laidLengthMm;
           isUnchangedNet[netIdx] = true;
@@ -3430,10 +4556,14 @@ export function routeTogether(input: TogetherInput): TogetherResult {
         ? extractNetMetalSegments(paths, frameRawPathsByNet[idx], netPinsList[idx], wireRadiusMm, input.jointRadiusMm)
         : null,
     );
-    const frameOnlySegs = frame.frameNetIndex >= 0 ? extractSegments(frame.rawPaths, wireRadiusMm) : [];
+    const frameJointR = Math.max(input.jointRadiusMm, wireRadiusMm);
+    const frameOnlySegs = frame.frameNetIndex >= 0
+      ? [...extractSegments(frame.rawPaths, wireRadiusMm), ...frame.joints.map(j => ({ start: j, end: j, radiusMm: frameJointR }))]
+      : [];
+    const skipUnchangedPairs = input.mode === 'fast' && Boolean(prevFast?.cleanPairwise);
     for (let i = 0; i < netCount; i++) {
       if (!keptSegs[i]) continue;
-      if (i !== frame.frameNetIndex && frameOnlySegs.length > 0) {
+      if (i !== frame.frameNetIndex && frameOnlySegs.length > 0 && !(skipUnchangedPairs && isUnchangedNet[i] && frameUnchanged)) {
         if (segmentsClash(keptSegs[i]!, frameOnlySegs, minMetalGapMm, i, frame.frameNetIndex, pitchPairs)) {
           keptOrStretched[i] = null;
           keptSegs[i] = null;
@@ -3442,6 +4572,7 @@ export function routeTogether(input: TogetherInput): TogetherResult {
       }
       for (let j = i + 1; j < netCount; j++) {
         if (!keptSegs[j]) continue;
+        if (skipUnchangedPairs && isUnchangedNet[i] && isUnchangedNet[j]) continue;
         if (segmentsClash(keptSegs[i]!, keptSegs[j]!, minMetalGapMm, i, j, pitchPairs)) {
           if (isUnchangedNet[i] && !isUnchangedNet[j]) {
             keptOrStretched[j] = null;
@@ -3473,6 +4604,9 @@ export function routeTogether(input: TogetherInput): TogetherResult {
   let totalRounds = 0;
   let totalCleanChecks = 0;
   let totalStrengthEvals = 0;
+  let totalNetsRouted = 0;
+  let totalNetsRounded = 0;
+  activeKeepApartChecks = 0;
   const allKept = keptOrStretched.every(paths => paths !== null);
   let chosenRawPaths: V3[][][];
   let chosenLaidLen: number[];
@@ -3566,17 +4700,120 @@ export function routeTogether(input: TogetherInput): TogetherResult {
     const workBad = new Uint8Array(netCount);
     const workOpen = new Uint8Array(netCount);
 
-    // Occupy frame paths first (ground frame + optional box plus crown)
-    const frameSegs = frame.frameNetIndex >= 0 ? extractSegments(frame.rawPaths, wireRadiusMm) : [];
-    const plusFrameSegs = plusFrameIdx >= 0 ? extractSegments(frame.plusFrame!.rawPaths, wireRadiusMm) : [];
+    // Occupy frame paths and their solder joints first (ground frame + optional box plus crown)
+    const frameJointR = Math.max(input.jointRadiusMm, wireRadiusMm);
+    const frameSegs = frame.frameNetIndex >= 0
+      ? [...extractSegments(frame.rawPaths, wireRadiusMm), ...frame.joints.map(j => ({ start: j, end: j, radiusMm: frameJointR }))]
+      : [];
+    const plusFrameSegs = plusFrameIdx >= 0
+      ? [...extractSegments(frame.plusFrame!.rawPaths, wireRadiusMm), ...frame.plusFrame!.joints.map(j => ({ start: j, end: j, radiusMm: frameJointR }))]
+      : [];
     const frameSide = frame.frameNetIndex >= 0 ? supplySides[frame.frameNetIndex] : 0;
     const plusFrameSide = plusFrameIdx >= 0 ? supplySides[plusFrameIdx] : 0;
 
+    // In full mode, lazily stamp keepApartPlus / keepApartGround eagerly on first use.
+    // In fast mode, build a 2D XY spatial hash and evaluate keepApart ONLY on the grid edges A* actually expands.
+    let keepApartPlusStamped = false;
+    let keepApartGroundStamped = false;
+    let lazyKeepApartPlus: LazyKeepApartLookup | undefined;
+    let lazyKeepApartGround: LazyKeepApartLookup | undefined;
+    let lazyPlusDirty = true;
+    let lazyGroundDirty = true;
+
+    const getLazyKeepApartForSide = (side: number): LazyKeepApartLookup | undefined => {
+      if (!seedKept || keepApartGapMm <= 0 || side === 0) return undefined;
+      if (side === 1) {
+        if (lazyPlusDirty) {
+          lazyPlusDirty = false;
+          const oppSegs: FrameSegment[] = [];
+          if (frameSegs.length > 0 && frameSide === -1) for (const s of frameSegs) oppSegs.push(s);
+          if (plusFrameSegs.length > 0 && plusFrameSide === -1) for (const s of plusFrameSegs) oppSegs.push(s);
+          for (let idx = 0; idx < netCount; idx++) {
+            if (supplySides[idx] === -1 && workPaths[idx].length > 0) {
+              for (const s of extractWireAndTJointSegments(workPaths[idx], [], netPinsList[idx], wireRadiusMm, input.jointRadiusMm)) {
+                oppSegs.push(s);
+              }
+            }
+          }
+          if (GRID_POOL.keepApartMarkPlus > 1_000_000_000) {
+            GRID_POOL.keepApartStampPlus.fill(0);
+            GRID_POOL.keepApartMarkPlus = 0;
+          }
+          lazyKeepApartPlus = createLazyKeepApart(
+            oppSegs, wireRadiusMm, keepApartGapMm,
+            grid.keepApartPlus, GRID_POOL.keepApartStampPlus, ++GRID_POOL.keepApartMarkPlus,
+          );
+        }
+        return lazyKeepApartPlus;
+      }
+      if (lazyGroundDirty) {
+        lazyGroundDirty = false;
+        const oppSegs: FrameSegment[] = [];
+        if (frameSegs.length > 0 && frameSide === 1) for (const s of frameSegs) oppSegs.push(s);
+        if (plusFrameSegs.length > 0 && plusFrameSide === 1) for (const s of plusFrameSegs) oppSegs.push(s);
+        for (let idx = 0; idx < netCount; idx++) {
+          if (supplySides[idx] === 1 && workPaths[idx].length > 0) {
+            for (const s of extractWireAndTJointSegments(workPaths[idx], [], netPinsList[idx], wireRadiusMm, input.jointRadiusMm)) {
+              oppSegs.push(s);
+            }
+          }
+        }
+        if (GRID_POOL.keepApartMarkGround > 1_000_000_000) {
+          GRID_POOL.keepApartStampGround.fill(0);
+          GRID_POOL.keepApartMarkGround = 0;
+        }
+        lazyKeepApartGround = createLazyKeepApart(
+          oppSegs, wireRadiusMm, keepApartGapMm,
+          grid.keepApartGround, GRID_POOL.keepApartStampGround, ++GRID_POOL.keepApartMarkGround,
+        );
+      }
+      return lazyKeepApartGround;
+    };
+
+    const ensureKeepApartForSide = (side: number): void => {
+      if (seedKept || keepApartGapMm <= 0 || side === 0) return;
+      if (side === 1 && !keepApartPlusStamped) {
+        keepApartPlusStamped = true;
+        if (frameSegs.length > 0 && frameSide === -1) {
+          stampKeepApartSegments(grid, frameSegs, -1, wireRadiusMm, keepApartGapMm, 1, seedKept);
+        }
+        if (plusFrameSegs.length > 0 && plusFrameSide === -1) {
+          stampKeepApartSegments(grid, plusFrameSegs, -1, wireRadiusMm, keepApartGapMm, 1, seedKept);
+        }
+        for (let idx = 0; idx < netCount; idx++) {
+          if (supplySides[idx] === -1 && workPaths[idx].length > 0) {
+            stampKeepApartSegments(
+              grid,
+              extractWireAndTJointSegments(workPaths[idx], [], netPinsList[idx], wireRadiusMm, input.jointRadiusMm),
+              -1, wireRadiusMm, keepApartGapMm, 1, seedKept,
+            );
+          }
+        }
+      } else if (side === -1 && !keepApartGroundStamped) {
+        keepApartGroundStamped = true;
+        if (frameSegs.length > 0 && frameSide === 1) {
+          stampKeepApartSegments(grid, frameSegs, 1, wireRadiusMm, keepApartGapMm, 1, seedKept);
+        }
+        if (plusFrameSegs.length > 0 && plusFrameSide === 1) {
+          stampKeepApartSegments(grid, plusFrameSegs, 1, wireRadiusMm, keepApartGapMm, 1, seedKept);
+        }
+        for (let idx = 0; idx < netCount; idx++) {
+          if (supplySides[idx] === 1 && workPaths[idx].length > 0) {
+            stampKeepApartSegments(
+              grid,
+              extractWireAndTJointSegments(workPaths[idx], [], netPinsList[idx], wireRadiusMm, input.jointRadiusMm),
+              1, wireRadiusMm, keepApartGapMm, 1, seedKept,
+            );
+          }
+        }
+      }
+    };
+
     if (frameSegs.length > 0) {
-      occupySegmentsOnGrid(grid, frameSegs, wireRadiusMm, minMetalGapMm, 1, frameSide, keepApartGapMm, seedKept);
+      occupySegmentsOnGrid(grid, frameSegs, wireRadiusMm, minMetalGapMm, 1, 0, 0, seedKept);
     }
     if (plusFrameSegs.length > 0) {
-      occupySegmentsOnGrid(grid, plusFrameSegs, wireRadiusMm, minMetalGapMm, 1, plusFrameSide, keepApartGapMm, seedKept);
+      occupySegmentsOnGrid(grid, plusFrameSegs, wireRadiusMm, minMetalGapMm, 1, 0, 0, seedKept);
     }
     // Occupy any fast-mode kept/stretched nets (wire segments + T-joints; pin joints are guarded by legsAtEdge)
     for (let idx = 0; idx < netCount; idx++) {
@@ -3587,8 +4824,8 @@ export function routeTogether(input: TogetherInput): TogetherResult {
           wireRadiusMm,
           minMetalGapMm,
           1,
-          supplySides[idx],
-          keepApartGapMm,
+          0,
+          0,
           seedKept,
         );
         updateBendAlignmentCounts(grid, workPaths[idx], 1);
@@ -3602,7 +4839,10 @@ export function routeTogether(input: TogetherInput): TogetherResult {
       : weights;
 
     const layNet = (netIdx: number, pressure: number, allowReuse: boolean, round = 0, isPolishRound = false): boolean => {
+      totalNetsRouted++;
       const side = supplySides[netIdx];
+      ensureKeepApartForSide(side);
+      const stampOwnKeepApart = (side === -1 && keepApartPlusStamped) || (side === 1 && keepApartGroundStamped);
       if (workPaths[netIdx].length > 0) {
         occupySegmentsOnGrid(
           grid,
@@ -3610,8 +4850,8 @@ export function routeTogether(input: TogetherInput): TogetherResult {
           wireRadiusMm,
           minMetalGapMm,
           -1,
-          side,
-          keepApartGapMm,
+          stampOwnKeepApart ? side : 0,
+          stampOwnKeepApart ? keepApartGapMm : 0,
           seedKept,
         );
         updateBendAlignmentCounts(grid, workPaths[netIdx], -1);
@@ -3619,7 +4859,8 @@ export function routeTogether(input: TogetherInput): TogetherResult {
       const ownFrameConnect = frameConnectByNet[netIdx];
       const ownFrameSegs = netIdx === frame.frameNetIndex ? frameSegs : netIdx === plusFrameIdx ? plusFrameSegs : [];
       if (ownFrameSegs.length > 0) {
-        occupySegmentsOnGrid(grid, ownFrameSegs, wireRadiusMm, minMetalGapMm, -1, side, keepApartGapMm, seedKept);
+        // Only clear `here` / `nearRun`: ownFrameSegs stamps the OPPOSITE supply's keepApart array, which this net never reads.
+        occupySegmentsOnGrid(grid, ownFrameSegs, wireRadiusMm, minMetalGapMm, -1, 0, 0, seedKept);
       }
 
       workPaths[netIdx] = [];
@@ -3627,7 +4868,7 @@ export function routeTogether(input: TogetherInput): TogetherResult {
       const curPins = netPinsList[netIdx];
       if (curPins.length < 2) {
         if (ownFrameSegs.length > 0) {
-          occupySegmentsOnGrid(grid, ownFrameSegs, wireRadiusMm, minMetalGapMm, 1, side, keepApartGapMm, seedKept);
+          occupySegmentsOnGrid(grid, ownFrameSegs, wireRadiusMm, minMetalGapMm, 1, 0, 0, seedKept);
         }
         return false;
       }
@@ -3714,6 +4955,187 @@ export function routeTogether(input: TogetherInput): TogetherResult {
             for (const n of collectGridNodesOnSegments(grid, segPairs)) treeNodes.add(n);
           }
         }
+      } else if (
+        input.mode === 'fast' &&
+        allowReuse &&
+        ownFrameConnect.length === 0 &&
+        curPins.length >= 5 &&
+        prevState
+      ) {
+        // Keep unmoved branches of multi-pin non-frame nets (e.g. vcc / out) intact during fast drags
+        // so only the moved pin(s) run A* into the existing calm trunk.
+        const prevNet = prevByName?.get(input.usableNets[netIdx].name);
+        if (prevNet && prevNet.pinKeys.length === curPins.length && prevNet.rawPaths.length >= 2) {
+          const movedTips: V3[] = [];
+          const unmovedPins: PinInfo[] = [];
+          for (let idx = 0; idx < curPins.length; idx++) {
+            const pTip = prevNet.tips[idx];
+            if (
+              curPins[idx].key === prevNet.pinKeys[idx] &&
+              samePoint(curPins[idx].tip, pTip) &&
+              samePoint(curPins[idx].entry, prevNet.entries[idx])
+            ) {
+              unmovedPins.push(curPins[idx]);
+            } else {
+              movedTips.push(pTip);
+            }
+          }
+          if (unmovedPins.length >= 2 && movedTips.length > 0) {
+            const keptPolys: V3[][] = [];
+            for (let pi = 0; pi < prevNet.rawPaths.length; pi++) {
+              const oldPoly = prevNet.rawPaths[pi];
+              if (oldPoly.length < 2) continue;
+              const ep0 = oldPoly[0], ep1 = oldPoly[oldPoly.length - 1];
+              let touchesMoved = false;
+              for (let mi = 0; mi < movedTips.length; mi++) {
+                if (dist3Mm(ep0, movedTips[mi]) < 0.05 || dist3Mm(ep1, movedTips[mi]) < 0.05) {
+                  touchesMoved = true;
+                  break;
+                }
+              }
+              if (touchesMoved) continue;
+              keptPolys.push(oldPoly);
+            }
+            if (keptPolys.length > 0) {
+              // Prune any polyline with a dangling endpoint (neither on an unmoved pin nor touching another kept polyline)
+              // so keeping unmoved branches can never leave a loose mid-air stub.
+              const alive = new Uint8Array(keptPolys.length).fill(1);
+              const kBoxesInit = keptPolys.map(p => boxOfPaths([p]));
+              const endAttached = (pt: V3, skipIdx: number): boolean => {
+                for (let ui = 0; ui < unmovedPins.length; ui++) {
+                  if (dist3Mm(pt, unmovedPins[ui].tip) < 0.05) return true;
+                }
+                for (let j = 0; j < keptPolys.length; j++) {
+                  if (j === skipIdx || !alive[j]) continue;
+                  const b = kBoxesInit[j];
+                  if (pt[0] < b[0] - 0.08 || pt[0] > b[1] + 0.08 || pt[1] < b[2] - 0.08 || pt[1] > b[3] + 0.08 || pt[2] < b[4] - 0.08 || pt[2] > b[5] + 0.08) continue;
+                  const poly = keptPolys[j];
+                  for (let s = 0; s < poly.length - 1; s++) {
+                    if (segmentMinDist3(pt[0], pt[1], pt[2], pt[0], pt[1], pt[2], poly[s][0], poly[s][1], poly[s][2], poly[s + 1][0], poly[s + 1][1], poly[s + 1][2]) < 0.08) {
+                      return true;
+                    }
+                  }
+                }
+                return false;
+              };
+              let pruned = true;
+              while (pruned) {
+                pruned = false;
+                for (let i = 0; i < keptPolys.length; i++) {
+                  if (!alive[i]) continue;
+                  const poly = keptPolys[i];
+                  if (!endAttached(poly[0], i) || !endAttached(poly[poly.length - 1], i)) {
+                    alive[i] = 0;
+                    pruned = true;
+                  }
+                }
+              }
+              const cleanKept: V3[][] = [];
+              for (let i = 0; i < keptPolys.length; i++) if (alive[i]) cleanKept.push(keptPolys[i]);
+
+              // Keep the largest connected component of unmoved polylines so treeNodes stays connected
+              const kCount = cleanKept.length;
+              const kBoxes = cleanKept.map(p => boxOfPaths([p]));
+              const comp = new Int32Array(kCount).fill(-1);
+              let bestCompId = -1;
+              let bestCompPins = 0;
+              let compId = 0;
+              const compPinLists: PinInfo[][] = [];
+              for (let i = 0; i < kCount; i++) {
+                if (comp[i] >= 0) continue;
+                const cid = compId++;
+                const queue = [i];
+                comp[i] = cid;
+                while (queue.length > 0) {
+                  const u = queue.pop()!;
+                  const pa = cleanKept[u];
+                  for (let v = 0; v < kCount; v++) {
+                    if (comp[v] >= 0 || !box6Overlaps(kBoxes[u], kBoxes[v], 0.08)) continue;
+                    const pb = cleanKept[v];
+                    let touch = false;
+                    outerK: for (let a = 0; a < pa.length - 1; a++) {
+                      for (let b = 0; b < pb.length - 1; b++) {
+                        if (segmentMinDist3(pa[a][0], pa[a][1], pa[a][2], pa[a + 1][0], pa[a + 1][1], pa[a + 1][2], pb[b][0], pb[b][1], pb[b][2], pb[b + 1][0], pb[b + 1][1], pb[b + 1][2]) < 0.08) {
+                          touch = true; break outerK;
+                        }
+                      }
+                    }
+                    if (touch) { comp[v] = cid; queue.push(v); }
+                  }
+                }
+                const cPins: PinInfo[] = [];
+                for (let ui = 0; ui < unmovedPins.length; ui++) {
+                  const tip = unmovedPins[ui].tip;
+                  let hit = false;
+                  for (let m = 0; m < kCount && !hit; m++) {
+                    if (comp[m] !== cid) continue;
+                    const b = kBoxes[m];
+                    if (tip[0] < b[0] - 0.02 || tip[0] > b[1] + 0.02 || tip[1] < b[2] - 0.02 || tip[1] > b[3] + 0.02 || tip[2] < b[4] - 0.02 || tip[2] > b[5] + 0.02) continue;
+                    const poly = cleanKept[m];
+                    for (let s = 0; s < poly.length - 1; s++) {
+                      if (segmentMinDist3(tip[0], tip[1], tip[2], tip[0], tip[1], tip[2], poly[s][0], poly[s][1], poly[s][2], poly[s + 1][0], poly[s + 1][1], poly[s + 1][2]) < 0.02) {
+                        hit = true; break;
+                      }
+                    }
+                  }
+                  if (hit) cPins.push(unmovedPins[ui]);
+                }
+                compPinLists.push(cPins);
+                if (cPins.length > bestCompPins) {
+                  bestCompPins = cPins.length;
+                  bestCompId = cid;
+                }
+              }
+              if (bestCompId >= 0 && bestCompPins >= 2) {
+                const chosenPolys: V3[][] = [];
+                for (let i = 0; i < kCount; i++) {
+                  if (comp[i] === bestCompId) chosenPolys.push(cleanKept[i].map(pt => [pt[0], pt[1], pt[2]] as V3));
+                }
+                const chosenBox = boxOfPaths(chosenPolys);
+                const prevFastNet = prevFast?.netsByName.get(input.usableNets[netIdx].name);
+                const clearOfMoved =
+                  canUseMovedDiff &&
+                  supportsSame &&
+                  prevFastNet?.validatedClear === true &&
+                  !movedNewBoxes.some(mb => box6Overlaps(chosenBox, mb, wireRadiusMm + VALIDATE_BODY_CLEAR_MM + minMetalGapMm + 1.0));
+                if (
+                  clearOfMoved ||
+                  validateNetPaths(
+                    chosenPolys, netIdx, compPinLists[bestCompId], pins, obstacleObbs, supportSegments,
+                    [], wireRadiusMm, minMetalGapMm, pitchPairs,
+                  )
+                ) {
+                  treeNodes.clear();
+                  for (let i = 0; i < chosenPolys.length; i++) {
+                    workPaths[netIdx].push(chosenPolys[i]);
+                    const poly = chosenPolys[i];
+                    for (let k = 0; k < poly.length - 1; k++) {
+                      const a = poly[k], b = poly[k + 1];
+                      const nonZero =
+                        (Math.abs(b[0] - a[0]) > 0.05 ? 1 : 0) +
+                        (Math.abs(b[1] - a[1]) > 0.05 ? 1 : 0) +
+                        (Math.abs(b[2] - a[2]) > 0.05 ? 1 : 0);
+                      if (nonZero <= 1) {
+                        for (const n of collectGridNodesOnSegments(grid, [[a, b]])) {
+                          const pt = posOf(n);
+                          if (segmentMinDist3(pt[0], pt[1], pt[2], pt[0], pt[1], pt[2], a[0], a[1], a[2], b[0], b[1], b[2]) < 0.05) {
+                            treeNodes.add(n);
+                          }
+                        }
+                      } else {
+                        const na = nodeOf(a), nb = nodeOf(b);
+                        if (dist3Mm(posOf(na), a) < 0.05) treeNodes.add(na);
+                        if (dist3Mm(posOf(nb), b) < 0.05) treeNodes.add(nb);
+                      }
+                    }
+                  }
+                  if (treeNodes.size === 0) treeNodes.add(nodeOf(curPins[0].entry));
+                  for (const rp of compPinLists[bestCompId]) reachedPinKeys.add(rp.key);
+                }
+              }
+            }
+          }
+        }
       }
 
       // Track which pin owns each entry node so exact pin tips & stubs are attached cleanly.
@@ -3735,31 +5157,45 @@ export function routeTogether(input: TogetherInput): TogetherResult {
 
       // If starting from curPins[0] on a tilted pin that already equals treeNodes[0], its stub must be connected
       // to the first branch leaving it.
-      const startPin = ownFrameConnect.length > 0 ? null : curPins[0];
+      const startPin = ownFrameConnect.length > 0 || reachedPinKeys.size > 0 ? null : curPins[0];
       let startStubAttached = !startPin || !startPin.needsStub;
+
+      // Maintain per-pin minimum Manhattan distance to treeNodes incrementally instead of rescanning all treeNodes per pin.
+      const remMinDist: number[] = new Array(remaining.length).fill(Infinity);
+      const recomputeRemMinDist = () => {
+        for (let rIdx = 0; rIdx < remaining.length; rIdx++) {
+          const pinPt = remaining[rIdx].entry;
+          let best = Infinity;
+          for (const tNode of treeNodes) {
+            const tx = grid.linesX[tNode % grid.nx];
+            const ty = grid.linesY[((tNode / grid.nx) | 0) % grid.ny];
+            const tz = grid.linesZ[(tNode / grid.nxy) | 0];
+            const d = Math.abs(tx - pinPt[0]) + Math.abs(ty - pinPt[1]) + Math.abs(tz - pinPt[2]);
+            if (d < best) best = d;
+          }
+          remMinDist[rIdx] = best;
+        }
+      };
+      recomputeRemMinDist();
 
       while (remaining.length > 0) {
         // Choose nearest unreached pin to the current tree (allows T-joints anywhere along existing runs).
         let bestRemIdx = 0;
         let bestDist = Infinity;
         for (let rIdx = 0; rIdx < remaining.length; rIdx++) {
-          const pinPt = remaining[rIdx].entry;
-          for (const tNode of treeNodes) {
-            const tx = grid.linesX[tNode % grid.nx];
-            const ty = grid.linesY[((tNode / grid.nx) | 0) % grid.ny];
-            const tz = grid.linesZ[(tNode / grid.nxy) | 0];
-            const d = Math.abs(tx - pinPt[0]) + Math.abs(ty - pinPt[1]) + Math.abs(tz - pinPt[2]);
-            if (d < bestDist) {
-              bestDist = d;
-              bestRemIdx = rIdx;
-            }
+          const d = remMinDist[rIdx];
+          if (d < bestDist) {
+            bestDist = d;
+            bestRemIdx = rIdx;
           }
         }
         const targetPin = remaining.splice(bestRemIdx, 1)[0];
+        remMinDist.splice(bestRemIdx, 1);
         const goalNode = nodeOf(targetPin.entry);
-        const keepApartArr = keepApartGapMm > 0
+        const keepApartArr = !seedKept && keepApartGapMm > 0
           ? (side === 1 ? grid.keepApartPlus : side === -1 ? grid.keepApartGround : undefined)
           : undefined;
+        const lazyKA = getLazyKeepApartForSide(side);
         const search = findShortestPath(
           grid, scratch, netIdx, treeNodes, goalNode, pressure,
           activeWeights, allowReuse ? reuseEdgesByNet[netIdx] : undefined, relaxedClock ? Infinity : deadlineMs, input.mode === 'fast',
@@ -3771,6 +5207,7 @@ export function routeTogether(input: TogetherInput): TogetherResult {
           frame.frameNetIndex >= 0,
           Boolean(input.builtKinetic),
           isPolishRound,
+          lazyKA,
         );
         if (search.timedOut) {
           timedOut = true;
@@ -3783,7 +5220,13 @@ export function routeTogether(input: TogetherInput): TogetherResult {
           workOpen[netIdx] = 1;
           continue;
         }
-        for (const wNode of search.path) treeNodes.add(wNode);
+        const newlyAdded: number[] = [];
+        for (const wNode of search.path) {
+          if (!treeNodes.has(wNode)) {
+            treeNodes.add(wNode);
+            newlyAdded.push(wNode);
+          }
+        }
 
         // Convert grid nodes to world polyline and snap exact pin tips + tilted stubs.
         const rawPts: V3[] = search.path.map(posOf);
@@ -3837,13 +5280,29 @@ export function routeTogether(input: TogetherInput): TogetherResult {
         workPaths[netIdx].push(simplified);
 
         // A dropped foldback leaves no metal between tip and entry: later branches must not join there.
+        let deletedAny = false;
         for (const pin of [targetPin, tailPin]) {
           if (!pin?.needsStub) continue;
           for (const node of collectGridNodesOnSegments(grid, [[pin.tip, pin.entry]])) {
             const at = posOf(node);
             const onMetal = workPaths[netIdx].some(poly => poly.some((end, k) => k > 0 &&
               segmentMinDist3(at[0], at[1], at[2], at[0], at[1], at[2], poly[k - 1][0], poly[k - 1][1], poly[k - 1][2], end[0], end[1], end[2]) < 0.05));
-            if (!onMetal) treeNodes.delete(node);
+            if (!onMetal && treeNodes.delete(node)) deletedAny = true;
+          }
+        }
+        if (deletedAny) {
+          recomputeRemMinDist();
+        } else if (newlyAdded.length > 0 && remaining.length > 0) {
+          for (let nIdx = 0; nIdx < newlyAdded.length; nIdx++) {
+            const tNode = newlyAdded[nIdx];
+            const tx = grid.linesX[tNode % grid.nx];
+            const ty = grid.linesY[((tNode / grid.nx) | 0) % grid.ny];
+            const tz = grid.linesZ[(tNode / grid.nxy) | 0];
+            for (let rIdx = 0; rIdx < remaining.length; rIdx++) {
+              const pinPt = remaining[rIdx].entry;
+              const d = Math.abs(tx - pinPt[0]) + Math.abs(ty - pinPt[1]) + Math.abs(tz - pinPt[2]);
+              if (d < remMinDist[rIdx]) remMinDist[rIdx] = d;
+            }
           }
         }
       }
@@ -3877,14 +5336,18 @@ export function routeTogether(input: TogetherInput): TogetherResult {
           wireRadiusMm,
           minMetalGapMm,
           1,
-          side,
-          keepApartGapMm,
+          stampOwnKeepApart ? side : 0,
+          stampOwnKeepApart ? keepApartGapMm : 0,
           seedKept,
         );
         updateBendAlignmentCounts(grid, workPaths[netIdx], 1);
       }
+      if (seedKept && side !== 0) {
+        if (side === -1) lazyPlusDirty = true;
+        else lazyGroundDirty = true;
+      }
       if (ownFrameSegs.length > 0) {
-        occupySegmentsOnGrid(grid, ownFrameSegs, wireRadiusMm, minMetalGapMm, 1, side, keepApartGapMm, seedKept);
+        occupySegmentsOnGrid(grid, ownFrameSegs, wireRadiusMm, minMetalGapMm, 1, 0, 0, seedKept);
       }
       return timedOut;
     };
@@ -3893,13 +5356,53 @@ export function routeTogether(input: TogetherInput): TogetherResult {
       const segsByNet = workPaths.map((paths, idx) =>
         extractNetMetalSegments(paths, frameRawPathsByNet[idx], netPinsList[idx], wireRadiusMm, input.jointRadiusMm),
       );
+      const netBoxes = new Float64Array(netCount * 6);
+      const netMaxR = new Float64Array(netCount);
+      for (let i = 0; i < netCount; i++) {
+        const list = segsByNet[i];
+        let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity, z0 = Infinity, z1 = -Infinity, maxR = 0;
+        for (let k = 0; k < list.length; k++) {
+          const s = list[k];
+          if (s.radiusMm > maxR) maxR = s.radiusMm;
+          const sx0 = s.start[0] < s.end[0] ? s.start[0] : s.end[0];
+          const sx1 = s.start[0] > s.end[0] ? s.start[0] : s.end[0];
+          const sy0 = s.start[1] < s.end[1] ? s.start[1] : s.end[1];
+          const sy1 = s.start[1] > s.end[1] ? s.start[1] : s.end[1];
+          const sz0 = s.start[2] < s.end[2] ? s.start[2] : s.end[2];
+          const sz1 = s.start[2] > s.end[2] ? s.start[2] : s.end[2];
+          if (sx0 < x0) x0 = sx0; if (sx1 > x1) x1 = sx1;
+          if (sy0 < y0) y0 = sy0; if (sy1 > y1) y1 = sy1;
+          if (sz0 < z0) z0 = sz0; if (sz1 > z1) z1 = sz1;
+        }
+        const off = i * 6;
+        netBoxes[off] = x0; netBoxes[off + 1] = x1;
+        netBoxes[off + 2] = y0; netBoxes[off + 3] = y1;
+        netBoxes[off + 4] = z0; netBoxes[off + 5] = z1;
+        netMaxR[i] = maxR;
+      }
       workBad.fill(0);
       let shortClashes = 0;
       let closeClashes = 0;
       for (let i = 0; i < netCount; i++) {
+        const listA = segsByNet[i];
+        if (listA.length === 0) continue;
+        const aOff = i * 6;
+        const anx0 = netBoxes[aOff], anx1 = netBoxes[aOff + 1];
+        const any0 = netBoxes[aOff + 2], any1 = netBoxes[aOff + 3];
+        const anz0 = netBoxes[aOff + 4], anz1 = netBoxes[aOff + 5];
+        const aMaxR = netMaxR[i];
         for (let j = i + 1; j < netCount; j++) {
-          const listA = segsByNet[i];
           const listB = segsByNet[j];
+          if (listB.length === 0) continue;
+          const bOff = j * 6;
+          const netPad = aMaxR + netMaxR[j] + minMetalGapMm;
+          if (netBoxes[bOff] > anx1 + netPad || netBoxes[bOff + 1] < anx0 - netPad) continue;
+          if (netBoxes[bOff + 2] > any1 + netPad || netBoxes[bOff + 3] < any0 - netPad) continue;
+          if (netBoxes[bOff + 4] > anz1 + netPad || netBoxes[bOff + 5] < anz0 - netPad) continue;
+          const bnx0 = netBoxes[bOff], bnx1 = netBoxes[bOff + 1];
+          const bny0 = netBoxes[bOff + 2], bny1 = netBoxes[bOff + 3];
+          const bnz0 = netBoxes[bOff + 4], bnz1 = netBoxes[bOff + 5];
+          const bMaxR = netMaxR[j];
           for (let aIdx = 0; aIdx < listA.length; aIdx++) {
             const a = listA[aIdx];
             const ax0 = a.start[0] < a.end[0] ? a.start[0] : a.end[0];
@@ -3908,6 +5411,10 @@ export function routeTogether(input: TogetherInput): TogetherResult {
             const ay1 = a.start[1] > a.end[1] ? a.start[1] : a.end[1];
             const az0 = a.start[2] < a.end[2] ? a.start[2] : a.end[2];
             const az1 = a.start[2] > a.end[2] ? a.start[2] : a.end[2];
+            const segNetPad = a.radiusMm + bMaxR + minMetalGapMm;
+            if (bnx0 > ax1 + segNetPad || bnx1 < ax0 - segNetPad) continue;
+            if (bny0 > ay1 + segNetPad || bny1 < ay0 - segNetPad) continue;
+            if (bnz0 > az1 + segNetPad || bnz1 < az0 - segNetPad) continue;
             for (let bIdx = 0; bIdx < listB.length; bIdx++) {
               const b = listB[bIdx];
               const pad = a.radiusMm + b.radiusMm + minMetalGapMm;
@@ -4069,10 +5576,12 @@ export function routeTogether(input: TogetherInput): TogetherResult {
       grid.nearRun.fill(0, 0, grid.edgeCount);
       grid.keepApartPlus.fill(0, 0, grid.edgeCount);
       grid.keepApartGround.fill(0, 0, grid.edgeCount);
+      keepApartPlusStamped = false;
+      keepApartGroundStamped = false;
       grid.bendCountX.fill(0);
       grid.bendCountY.fill(0);
-      if (frameSegs.length > 0) occupySegmentsOnGrid(grid, frameSegs, wireRadiusMm, minMetalGapMm, 1, frameSide, keepApartGapMm);
-      if (plusFrameSegs.length > 0) occupySegmentsOnGrid(grid, plusFrameSegs, wireRadiusMm, minMetalGapMm, 1, plusFrameSide, keepApartGapMm);
+      if (frameSegs.length > 0) occupySegmentsOnGrid(grid, frameSegs, wireRadiusMm, minMetalGapMm, 1, 0, 0);
+      if (plusFrameSegs.length > 0) occupySegmentsOnGrid(grid, plusFrameSegs, wireRadiusMm, minMetalGapMm, 1, 0, 0);
       for (let idx = 0; idx < netCount; idx++) {
         workPaths[idx] = [];
         workBad[idx] = 1;
@@ -4150,15 +5659,20 @@ export function routeTogether(input: TogetherInput): TogetherResult {
     }
   }
 
-  // Stage 7b: buildable-shape cleanup for static sculptures (only when routing succeeded without clashes/opens).
-  if (input.mode === 'full' && !input.spec.kinetic && !safetyExpired && routingClean) {
+  // Stage 7b: buildable-shape cleanup (only when routing succeeded without clashes/opens).
+  if (input.mode === 'full' && !safetyExpired && routingClean) {
     const maxCleanChecks = input.placedParts.length >= 25 ? FULL_CLEAN_LARGE_MAX_CHECKS : FULL_CLEAN_MAX_CHECKS;
-    const cleanGapMm = minMetalGapMm + 0.05;
+    const cleanGapMm = minMetalGapMm;
     const segsByNet = chosenRawPaths.map((paths, idx) =>
       extractNetMetalSegments(paths, frameRawPathsByNet[idx], netPinsList[idx], wireRadiusMm, input.jointRadiusMm),
     );
-    const frameOnlySegs = frame.frameNetIndex >= 0 ? extractSegments(frame.rawPaths, wireRadiusMm) : [];
-    const plusFrameOnlySegs = plusFrameIdx >= 0 ? extractSegments(frame.plusFrame!.rawPaths, wireRadiusMm) : [];
+    const frameJointR = Math.max(input.jointRadiusMm, wireRadiusMm);
+    const frameOnlySegs = frame.frameNetIndex >= 0
+      ? [...extractSegments(frame.rawPaths, wireRadiusMm), ...frame.joints.map(j => ({ start: j, end: j, radiusMm: frameJointR }))]
+      : [];
+    const plusFrameOnlySegs = plusFrameIdx >= 0
+      ? [...extractSegments(frame.plusFrame!.rawPaths, wireRadiusMm), ...frame.plusFrame!.joints.map(j => ({ start: j, end: j, radiusMm: frameJointR }))]
+      : [];
     const initialCloseByNet: number[] = Array.from({ length: netCount }, (_, idx) => {
       if (keepApartGapMm <= 0 || supplySides[idx] === 0) return 0;
       const oppSegs: FrameSegment[] = [];
@@ -4169,6 +5683,28 @@ export function routeTogether(input: TogetherInput): TogetherResult {
       }
       return oppSegs.length > 0 ? maxParallelCloseLengthMm(chosenRawPaths[idx], wireRadiusMm, oppSegs, keepApartGapMm) : 0;
     });
+    const groundSupportSegments: FrameSegment[] = input.spec.kinetic
+      ? input.supports
+          .filter(sup => sup.material === 'gnd')
+          .flatMap(sup => extractSegments(sup.paths, sup.dia * 0.5))
+      : [];
+    const redBlackProximityFor = (overrideIdx?: number, overridePaths?: V3[][]) => {
+      const redPaths: V3[][] = [];
+      const blackSegments: FrameSegment[] = [...groundSupportSegments];
+      for (let idx = 0; idx < netCount; idx++) {
+        const paths = idx === overrideIdx && overridePaths ? overridePaths : chosenRawPaths[idx];
+        const kind = input.usableNets[idx].kind;
+        if (kind === 'pwr' || supplySides[idx] > 0) {
+          for (const poly of paths) redPaths.push(poly);
+          for (const poly of frameRawPathsByNet[idx]) redPaths.push(poly);
+        } else if (kind === 'gnd') {
+          for (const seg of extractSegments(paths, wireRadiusMm)) blackSegments.push(seg);
+          for (const seg of extractSegments(frameRawPathsByNet[idx], wireRadiusMm)) blackSegments.push(seg);
+        }
+      }
+      return measureRedBlackProximity(redPaths, blackSegments, wireRadiusMm);
+    };
+    const baselineRedBlack = input.spec.kinetic ? redBlackProximityFor() : null;
     const cleanRes = cleanBuildablePaths({
       chosenRawPaths,
       netPinsList,
@@ -4176,27 +5712,28 @@ export function routeTogether(input: TogetherInput): TogetherResult {
       wireDiaMm,
       maxChecks: maxCleanChecks,
       safetyDeadlineMs,
+      isKinetic: Boolean(input.spec.kinetic),
       isCandidateClear: (netIdx, candidatePaths) => {
         if (!validateNetPaths(
           candidatePaths, netIdx, netPinsList[netIdx], pins, obstacleObbs, supportSegments,
-          frameRawPathsByNet[netIdx], wireRadiusMm, cleanGapMm, [], BODY_WALL_CLEAR_MM, 0.02,
+          frameRawPathsByNet[netIdx], wireRadiusMm, cleanGapMm, pitchPairs, BODY_WALL_CLEAR_MM, 0.02,
         )) return false;
         const candSegs = extractNetMetalSegments(
           candidatePaths, frameRawPathsByNet[netIdx], netPinsList[netIdx], wireRadiusMm, input.jointRadiusMm,
         );
         if (netIdx !== frame.frameNetIndex && frameOnlySegs.length > 0) {
-          if (segmentsClash(candSegs, frameOnlySegs, cleanGapMm, netIdx, frame.frameNetIndex, [])) {
+          if (segmentsClash(candSegs, frameOnlySegs, cleanGapMm, netIdx, frame.frameNetIndex, pitchPairs)) {
             return false;
           }
         }
         if (plusFrameIdx >= 0 && netIdx !== plusFrameIdx && plusFrameOnlySegs.length > 0) {
-          if (segmentsClash(candSegs, plusFrameOnlySegs, cleanGapMm, netIdx, plusFrameIdx, [])) {
+          if (segmentsClash(candSegs, plusFrameOnlySegs, cleanGapMm, netIdx, plusFrameIdx, pitchPairs)) {
             return false;
           }
         }
         for (let other = 0; other < netCount; other++) {
           if (other === netIdx) continue;
-          if (segmentsClash(candSegs, segsByNet[other], cleanGapMm, netIdx, other, [])) {
+          if (segmentsClash(candSegs, segsByNet[other], cleanGapMm, netIdx, other, pitchPairs)) {
             return false;
           }
         }
@@ -4211,8 +5748,21 @@ export function routeTogether(input: TogetherInput): TogetherResult {
             const candClose = maxParallelCloseLengthMm(candidatePaths, wireRadiusMm, oppSegs, keepApartGapMm);
             // Earlier nets' cleanup has already changed the opposite wires, so measure against the net as it stands now too.
             const currentClose = maxParallelCloseLengthMm(chosenRawPaths[netIdx], wireRadiusMm, oppSegs, keepApartGapMm);
-            if (candClose > Math.max(initialCloseByNet[netIdx], currentClose) + KEEP_APART_SLACK_MM) return false;
+            const maxAllowedClose = input.spec.kinetic
+              ? Math.max(Math.max(initialCloseByNet[netIdx], currentClose) + KEEP_APART_SLACK_MM, 4.5)
+              : Math.max(initialCloseByNet[netIdx], currentClose) + KEEP_APART_SLACK_MM;
+            if (candClose > maxAllowedClose) return false;
           }
+        }
+        if (
+          baselineRedBlack &&
+          (input.usableNets[netIdx].kind === 'pwr' || input.usableNets[netIdx].kind === 'gnd' || supplySides[netIdx] > 0)
+        ) {
+          const candProximity = redBlackProximityFor(netIdx, candidatePaths);
+          const minGapFloor = Math.min(baselineRedBlack.minGapMm - 0.02, 3.5);
+          if (candProximity.minGapMm < minGapFloor) return false;
+          if (candProximity.close3Mm > baselineRedBlack.close3Mm + 0.25) return false;
+          if (candProximity.close5Mm > baselineRedBlack.close5Mm + 0.25) return false;
         }
         return true;
       },
@@ -4227,35 +5777,118 @@ export function routeTogether(input: TogetherInput): TogetherResult {
   }
 
   // Stage 8: clearance-aware circular arc rounding of all routed paths
-  const roundCtx = buildRoundContext(
-    obstacleObbs, pins, netPinsList, supportSegments, chosenRawPaths, frame, pitchPairs, wireRadiusMm, input.jointRadiusMm, minMetalGapMm,
-  );
+  const rawBoxes: Box6[] = chosenRawPaths.map(paths => boxOfPaths(paths));
+  const changedRoundBoxes: Box6[] = [];
+  const canReuseRounded = input.mode === 'fast' && canWarmStart && canUseMovedDiff && supportsSame && prevByName !== null;
+  if (canReuseRounded) {
+    for (let i = 0; i < movedOldAndNewBoxes.length; i++) changedRoundBoxes.push(movedOldAndNewBoxes[i]);
+    const polyKey = (poly: V3[]): string => {
+      let s = `${poly.length}`;
+      for (let k = 0; k < poly.length; k++) s += `|${poly[k][0]},${poly[k][1]},${poly[k][2]}`;
+      return s;
+    };
+    const pushPolySegBoxes = (poly: readonly V3[]): void => {
+      for (let k = 0; k < poly.length - 1; k++) {
+        const a = poly[k], b = poly[k + 1];
+        changedRoundBoxes.push([
+          a[0] < b[0] ? a[0] : b[0], a[0] > b[0] ? a[0] : b[0],
+          a[1] < b[1] ? a[1] : b[1], a[1] > b[1] ? a[1] : b[1],
+          a[2] < b[2] ? a[2] : b[2], a[2] > b[2] ? a[2] : b[2],
+        ]);
+      }
+    };
+    const pushDiffPolyBoxes = (prevPolys: readonly V3[][] | undefined, curPolys: readonly V3[][] | undefined): void => {
+      const a = prevPolys ?? [];
+      const b = curPolys ?? [];
+      if (a.length === 0 && b.length === 0) return;
+      const prevKeys = new Set(a.map(polyKey));
+      const curKeys = new Set<string>();
+      for (let pi = 0; pi < b.length; pi++) {
+        const k = polyKey(b[pi]);
+        curKeys.add(k);
+        if (!prevKeys.has(k)) pushPolySegBoxes(b[pi]);
+      }
+      for (let pi = 0; pi < a.length; pi++) {
+        const k = polyKey(a[pi]);
+        if (!curKeys.has(k)) pushPolySegBoxes(a[pi]);
+      }
+    };
+    if (!reusedFrame) {
+      if (prevFast?.cachedFrame) {
+        pushDiffPolyBoxes(prevFast.cachedFrame.rawPaths, frame.rawPaths);
+        pushDiffPolyBoxes(prevFast.cachedFrame.plusFrame?.rawPaths, frame.plusFrame?.rawPaths);
+      } else {
+        if (frame.rawPaths.length > 0) changedRoundBoxes.push(boxOfPaths(frame.rawPaths));
+        if (frame.plusFrame && frame.plusFrame.rawPaths.length > 0) changedRoundBoxes.push(boxOfPaths(frame.plusFrame.rawPaths));
+      }
+    }
+    for (let netIdx = 0; netIdx < netCount; netIdx++) {
+      if (!isUnchangedNet[netIdx]) {
+        const curPolys = chosenRawPaths[netIdx];
+        const pn = prevByName!.get(input.usableNets[netIdx].name);
+        if (!pn || pn.rawPaths.length === 0) {
+          if (curPolys.length > 0) changedRoundBoxes.push(rawBoxes[netIdx]);
+          continue;
+        }
+        pushDiffPolyBoxes(pn.rawPaths, curPolys);
+      }
+    }
+  }
+  const roundReusePad = styleSpec.bendRadiusMm + wireRadiusMm + minMetalGapMm + 1.0;
+  const needRoundNet: boolean[] = Array.from({ length: netCount }, (_, netIdx) => {
+    if (!canReuseRounded || !isUnchangedNet[netIdx]) return true;
+    const pfn = prevFast?.netsByName.get(input.usableNets[netIdx].name);
+    if (!pfn?.roundedRouted || !pfn.roundedJoints || !pfn.roundedBox) return true;
+    for (let bi = 0; bi < changedRoundBoxes.length; bi++) {
+      if (box6Overlaps(pfn.roundedBox, changedRoundBoxes[bi], roundReusePad)) return true;
+    }
+    return false;
+  });
+  const anyNeedRound = needRoundNet.some(Boolean);
+  const roundCtx = anyNeedRound
+    ? buildRoundContext(
+        obstacleObbs, pins, netPinsList, supportSegments, chosenRawPaths, frame, pitchPairs, wireRadiusMm, input.jointRadiusMm, minMetalGapMm,
+      )
+    : null;
   const outNets: TogetherNetResult[] = [];
   const rawPathsByName = new Map<string, V3[][]>();
   const cachedNets: CachedNetState[] = [];
+  const nextFastNetsByName = new Map<string, FastNetCache>();
 
   for (let netIdx = 0; netIdx < netCount; netIdx++) {
     const net = input.usableNets[netIdx];
     const rawPaths = chosenRawPaths[netIdx];
     const isFrameNet = netIdx === frame.frameNetIndex;
     const isPlusFrameNet = netIdx === plusFrameIdx;
-    const roundedRouted = roundSingleNetPaths(
-      rawPaths,
-      netIdx,
-      styleSpec.bendRadiusMm,
-      roundCtx,
-      isFrameNet ? frame.connectSegments : isPlusFrameNet ? frame.plusFrame!.connectSegments : [],
-    );
+    let roundedRouted: V3[][];
+    let joints: V3[];
+    let roundedBox: Box6;
+    if (!needRoundNet[netIdx]) {
+      const pfn = prevFast!.netsByName.get(net.name)!;
+      roundedRouted = pfn.roundedRouted!;
+      joints = pfn.roundedJoints!;
+      roundedBox = pfn.roundedBox!;
+    } else {
+      totalNetsRounded++;
+      roundedRouted = roundSingleNetPaths(
+        rawPaths,
+        netIdx,
+        styleSpec.bendRadiusMm,
+        roundCtx!,
+        isFrameNet ? frame.connectSegments : isPlusFrameNet ? frame.plusFrame!.connectSegments : [],
+      );
+      joints = findNetJoints(
+        roundedRouted,
+        isFrameNet ? frame.connectSegments : isPlusFrameNet ? frame.plusFrame!.connectSegments : [],
+        isFrameNet ? frame.joints : isPlusFrameNet ? frame.plusFrame!.joints : [],
+      );
+      roundedBox = boxOfPaths(roundedRouted);
+    }
     const finalPaths = isFrameNet
       ? [...frame.finalPaths, ...roundedRouted]
       : isPlusFrameNet
         ? [...frame.plusFrame!.finalPaths, ...roundedRouted]
         : roundedRouted;
-    const joints = findNetJoints(
-      roundedRouted,
-      isFrameNet ? frame.connectSegments : isPlusFrameNet ? frame.plusFrame!.connectSegments : [],
-      isFrameNet ? frame.joints : isPlusFrameNet ? frame.plusFrame!.joints : [],
-    );
 
     const rawWithFrame = isFrameNet
       ? [...frame.rawPaths, ...rawPaths]
@@ -4283,6 +5916,13 @@ export function routeTogether(input: TogetherInput): TogetherResult {
       laidLengthMm: chosenLaidLen[netIdx],
       hadFault: false,
     });
+    nextFastNetsByName.set(net.name, {
+      rawBox: rawBoxes[netIdx],
+      validatedClear: routingClean || isUnchangedNet[netIdx],
+      roundedRouted,
+      roundedJoints: joints,
+      roundedBox,
+    });
   }
 
   // Stage 9: strengthen weak controls (10 N) and other parts (2 N) on the final rounded geometry (full mode only).
@@ -4292,13 +5932,21 @@ export function routeTogether(input: TogetherInput): TogetherResult {
       ? FULL_STRENGTH_LARGE_MAX_EVALS
       : FULL_STRENGTH_MAX_EVALS;
     const strRes = strengthenWeakParts(
-      input, frame, outNets, rawPathsByName, cachedNets, roundCtx, styleSpec.bendRadiusMm,
+      input, frame, outNets, rawPathsByName, cachedNets, roundCtx!, styleSpec.bendRadiusMm,
       obstacleObbs, pins, netPinsList, supportSegments, pitchPairs,
       wireRadiusMm, minMetalGapMm, maxStrengthEvals, safetyDeadlineMs,
       supplySides, keepApartGapMm,
     );
     totalStrengthEvals += strRes.evalsUsed;
     if (strRes.safetyExpired) safetyExpired = true;
+    const gndCached = cachedNets[frame.frameNetIndex];
+    const gndFast = gndCached ? nextFastNetsByName.get(gndCached.name) : undefined;
+    if (gndCached && gndFast) {
+      gndFast.rawBox = boxOfPaths(gndCached.rawPaths);
+      gndFast.roundedRouted = undefined;
+      gndFast.roundedJoints = undefined;
+      gndFast.roundedBox = undefined;
+    }
   }
 
   const heights: Record<string, number> = {};
@@ -4322,6 +5970,13 @@ export function routeTogether(input: TogetherInput): TogetherResult {
     nets: cachedNets,
     rawPathsByName,
   };
+  FAST_ROUTE_CACHE.set(state, {
+    cachedFrame: frame,
+    supportSig,
+    cleanPairwise: routingClean,
+    pinLegBoxesByPart,
+    netsByName: nextFastNetsByName,
+  });
 
   return {
     nets: outNets,
@@ -4333,6 +5988,11 @@ export function routeTogether(input: TogetherInput): TogetherResult {
       rounds: totalRounds,
       cleanChecks: totalCleanChecks,
       strengthEvals: totalStrengthEvals,
+    },
+    counts: {
+      keepApartEdgeChecks: activeKeepApartChecks,
+      netsRouted: totalNetsRouted,
+      netsRounded: totalNetsRounded,
     },
   };
 }

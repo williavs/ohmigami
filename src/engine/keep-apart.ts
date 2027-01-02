@@ -787,3 +787,71 @@ export function maxParallelCloseLengthMm(
   }
   return worst;
 }
+
+export type RedBlackProximity = {
+  minGapMm: number;
+  close3Mm: number;
+  close5Mm: number;
+};
+
+/**
+ * Samples every red (`pwr`) wire every 0.5 mm against all black (`gnd`) wire and support segments,
+ * returning the smallest surface-to-surface gap (mm) and mm of red wire closer than 3 mm and 5 mm.
+ */
+export function measureRedBlackProximity(
+  redPaths: readonly V3[][],
+  blackSegments: readonly FrameSegment[],
+  wireRadiusMm: number,
+): RedBlackProximity {
+  if (redPaths.length === 0 || blackSegments.length === 0) {
+    return { minGapMm: Infinity, close3Mm: 0, close5Mm: 0 };
+  }
+  const boxes = blackSegments.map(seg => ({
+    seg,
+    minX: Math.min(seg.start[0], seg.end[0]),
+    maxX: Math.max(seg.start[0], seg.end[0]),
+    minY: Math.min(seg.start[1], seg.end[1]),
+    maxY: Math.max(seg.start[1], seg.end[1]),
+    minZ: Math.min(seg.start[2], seg.end[2]),
+    maxZ: Math.max(seg.start[2], seg.end[2]),
+  }));
+  let minGapMm = Infinity;
+  let close3Mm = 0;
+  let close5Mm = 0;
+  for (const poly of redPaths) {
+    for (let i = 1; i < poly.length; i++) {
+      const a = poly[i - 1], b = poly[i];
+      const dx = b[0] - a[0], dy = b[1] - a[1], dz = b[2] - a[2];
+      const length = Math.hypot(dx, dy, dz);
+      if (length < 1e-4) continue;
+      const steps = Math.max(1, Math.ceil(length / 0.5));
+      const stepLength = length / steps;
+      for (let step = 0; step < steps; step++) {
+        const t = (step + 0.5) / steps;
+        const px = a[0] + dx * t, py = a[1] + dy * t, pz = a[2] + dz * t;
+        let bestGap = Infinity;
+        for (let bi = 0; bi < boxes.length; bi++) {
+          const item = boxes[bi];
+          const sumR = wireRadiusMm + item.seg.radiusMm;
+          if (bestGap < 5.0) {
+            const cap = bestGap + sumR + 0.05;
+            if (px < item.minX - cap || px > item.maxX + cap) continue;
+            if (py < item.minY - cap || py > item.maxY + cap) continue;
+            if (pz < item.minZ - cap || pz > item.maxZ + cap) continue;
+          }
+          const dist = segmentMinDist3(
+            px, py, pz, px, py, pz,
+            item.seg.start[0], item.seg.start[1], item.seg.start[2],
+            item.seg.end[0], item.seg.end[1], item.seg.end[2],
+          );
+          const gap = dist - sumR;
+          if (gap < bestGap) bestGap = gap;
+        }
+        if (bestGap < minGapMm) minGapMm = bestGap;
+        if (bestGap < 3.0) close3Mm += stepLength;
+        if (bestGap < 5.0) close5Mm += stepLength;
+      }
+    }
+  }
+  return { minGapMm, close3Mm, close5Mm };
+}

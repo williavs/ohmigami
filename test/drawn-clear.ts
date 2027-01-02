@@ -7,6 +7,7 @@ import fs from 'node:fs';
 import { build, STYLE_OPTIONS, styleSuitability } from '../src/engine/index.ts';
 import { rotPt } from '../src/engine/math.ts';
 import { decodeMesh, placeParts } from '../src/guide/design.ts';
+import { physicalPieces } from '../src/guide/pieces.ts';
 import { evaluateKineticPoseAt } from '../src/kinetic/checks.ts';
 import { isKineticSpec } from '../src/kinetic/index.ts';
 import { transformMountedLocalPoint } from '../src/kinetic/loose-ends.ts';
@@ -20,6 +21,11 @@ const MAX_INSIDE_MM = 0.5;                                         // a wire end
 const RAYS: V3[] = [[0.541, 0.283, 0.792], [-0.613, 0.711, 0.345], [0.217, -0.861, 0.459]];
 const BATTERY_TAB_MM = 3;                                          // solder tab beyond the battery's connection point
 const OWN_LEAD_REACH_MM = 2;                                       // a wire may meet the lead it is soldered to
+const MIN_PIECE_LENGTH_MM = 10.0;
+const MIN_JOG_LENGTH_MM = 3.0;
+const MIN_BEND_SPACING_MM = 3.0;
+const BEND_CHECK_TOL_MM = 0.05;
+const INSIDE_BEND_RADIUS_MM = 1.0;                                 // centreline radius = 1.0 + diameter/2 = 1.5 mm for 1.0 mm wire
 
 const own: Parts = JSON.parse(fs.readFileSync('public/parts/index.json', 'utf8'));
 const lib: Parts = JSON.parse(fs.readFileSync('public/lib/index.json', 'utf8'));
@@ -120,6 +126,63 @@ function movingThings(pose: KineticPose): { wires: Wire[]; solids: Solid[] } {
   };
 }
 
+/** Independent bend/jog/length audit computed directly from one piece's corner points. */
+function auditPieceBends(corners: V3[], diameter: number, label: string): string[] {
+  if (corners.length < 2) return [];
+  const segLengths: number[] = [];
+  for (let i = 1; i < corners.length; i++) {
+    segLengths.push(Math.hypot(...minus(corners[i], corners[i - 1])));
+  }
+  const radius = INSIDE_BEND_RADIUS_MM + diameter / 2;
+  const angles: number[] = [];
+  for (let i = 1; i < corners.length - 1; i++) {
+    const inward = minus(corners[i], corners[i - 1]);
+    const outward = minus(corners[i + 1], corners[i]);
+    const lenIn = Math.hypot(...inward), lenOut = Math.hypot(...outward);
+    if (lenIn < 1e-9 || lenOut < 1e-9) { angles.push(0); continue; }
+    angles.push(Math.atan2(Math.hypot(...cross(inward, outward)), dot(inward, outward)));
+  }
+  const issues: string[] = [];
+  const bendCenters: number[] = [];
+  let endOfLastBend = 0;
+  let lastTangent = 0;
+  for (let i = 0; i < angles.length; i++) {
+    const tangent = radius * Math.tan(angles[i] / 2);
+    const arc = radius * angles[i];
+    const straight = segLengths[i] - lastTangent - tangent;
+    if (straight < -BEND_CHECK_TOL_MM) {
+      issues.push(`${label}: bend ${i + 1} tangents overlap by ${(-straight).toFixed(2)} mm`);
+    }
+    const startOfBend = endOfLastBend + straight;
+    endOfLastBend = startOfBend + arc;
+    lastTangent = tangent;
+    bendCenters.push(startOfBend + arc / 2);
+  }
+  const cutLength = endOfLastBend + segLengths[segLengths.length - 1] - lastTangent;
+  if (cutLength < MIN_PIECE_LENGTH_MM - BEND_CHECK_TOL_MM) {
+    issues.push(`${label}: cut length ${cutLength.toFixed(1)} mm (< ${MIN_PIECE_LENGTH_MM} mm)`);
+  }
+  if (corners.length > 2) {
+    for (let i = 0; i < segLengths.length; i++) {
+      if (segLengths[i] < MIN_JOG_LENGTH_MM - BEND_CHECK_TOL_MM) {
+        issues.push(`${label}: jog ${i + 1} is ${segLengths[i].toFixed(1)} mm (< ${MIN_JOG_LENGTH_MM} mm)`);
+      }
+    }
+  }
+  for (let i = 0; i < bendCenters.length; i++) {
+    if (bendCenters[i] < MIN_BEND_SPACING_MM - BEND_CHECK_TOL_MM) {
+      issues.push(`${label}: bend ${i + 1} is ${bendCenters[i].toFixed(1)} mm from end A (< ${MIN_BEND_SPACING_MM} mm)`);
+    }
+    if (cutLength - bendCenters[i] < MIN_BEND_SPACING_MM - BEND_CHECK_TOL_MM) {
+      issues.push(`${label}: bend ${i + 1} is ${(cutLength - bendCenters[i]).toFixed(1)} mm from end B (< ${MIN_BEND_SPACING_MM} mm)`);
+    }
+    if (i > 0 && bendCenters[i] - bendCenters[i - 1] < MIN_BEND_SPACING_MM - BEND_CHECK_TOL_MM) {
+      issues.push(`${label}: bends ${i} and ${i + 1} are ${(bendCenters[i] - bendCenters[i - 1]).toFixed(1)} mm apart (< ${MIN_BEND_SPACING_MM} mm)`);
+    }
+  }
+  return issues;
+}
+
 function audit(name: string, spec: Spec): string[] {
   const built = build(spec, parts, { meshes, mode: 'full', arrange: false });
   if (built.faults.length > 0) return [`${name}: the engine itself reports ${built.faults[0].text}`];
@@ -160,7 +223,13 @@ function audit(name: string, spec: Spec): string[] {
       compare(wires, moving.solids);
     }
   }
-  return [...found].map(([text, depth]) => `${name}: ${text}, ${depth.toFixed(2)} mm`);
+  const pieceIssues = physicalPieces(spec, built, parts).flatMap(piece =>
+    auditPieceBends(piece.corners, piece.diameter, `${name}: piece ${piece.number} (${piece.net})`),
+  );
+  return [
+    ...[...found].map(([text, depth]) => `${name}: ${text}, ${depth.toFixed(2)} mm`),
+    ...pieceIssues,
+  ];
 }
 
 const jobs: [name: string, make: () => Spec, moving: boolean][] = [];
@@ -179,5 +248,5 @@ const wanted = jobs.filter(([, , moving]) => moving === (group === 'moving'));
 const mine = wanted.filter(([name], index) => (process.env.ONLY ? new RegExp(process.env.ONLY).test(name) : index % shards === shard - 1));
 const problems = mine.flatMap(([name, make]) => audit(name, make()));
 for (const problem of problems) console.log(`  ${problem}`);
-assert.equal(problems.length, 0, `drawn-clear ${group} (${shard}/${shards}): ${problems.length} places where drawn metal goes into a part or another net`);
-console.log(`drawn-clear ${group} (${shard}/${shards}): ${mine.length} sculptures, no wire inside a part and no two nets touching`);
+assert.equal(problems.length, 0, `drawn-clear ${group} (${shard}/${shards}): ${problems.length} clearance or bend/length problems`);
+console.log(`drawn-clear ${group} (${shard}/${shards}): ${mine.length} sculptures, clear of parts/nets and all pieces pass bend/length limits`);

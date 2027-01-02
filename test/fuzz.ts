@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { allCircuitFiles, circuitPath } from './circuits.ts';
 import fs from 'node:fs';
 import os from 'node:os';
+import path from 'node:path';
 import { build } from '../src/engine/index.ts';
 import { dist3, placedBox3, rotPt } from '../src/engine/math.ts';
 import { generate } from '../src/generate/index.ts';
@@ -32,7 +33,7 @@ function meshesFor(spec: Spec): Record<string, PartMesh> {
     if (!meshCache[part.type]) {
       const entry = catalog.byId[part.type];
       if (!entry) continue;
-      const bytes = fs.readFileSync(`public${entry.meshUrl}`);
+      const bytes = fs.readFileSync(path.join('public', entry.meshUrl));
       const buffer = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
       meshCache[part.type] = decodePartMesh(buffer, entry.meta);
     }

@@ -64,19 +64,17 @@ export function designOf(spec: Spec, parts: Parts, meshes: Record<string, PartMe
       ? checkKineticGuideModel(built.kinetic, kineticGuide)
       : [];
   const uncoveredKinetic = isKinetic && (!kineticGuide || !kineticGuide.covered);
-  const violations = isKinetic
-    ? []
-    : checkBuildRules(
-        spec,
-        built,
-        parts,
-        meshes,
-        pieces,
-        legConnections,
-        tableZ,
-        id => plainPartName(spec, id, parts),
-        netName => plainNetName(spec, built, netName, parts, false),
-      );
+  const violations = checkBuildRules(
+    spec,
+    built,
+    parts,
+    meshes,
+    pieces,
+    legConnections,
+    tableZ,
+    id => plainPartName(spec, id, parts),
+    netName => plainNetName(spec, built, netName, parts, false),
+  );
   const problems = [
     ...(built.timedOut ? [`DO NOT BUILD: routing did not finish within the safety limit. Move parts slightly apart and let ${APP_NAME} finish before printing.`] : []),
     ...(uncoveredKinetic ? ['DO NOT BUILD: this sculpture has moving parts and brass bearings. The bend and solder guide does not cover bearings, slip contacts, or drive belts for this sculpture yet.'] : []),

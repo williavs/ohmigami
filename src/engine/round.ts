@@ -9,11 +9,28 @@ const BODY_ROUND_CLEAR_MM = 0.24;
 const GAP_EPS_MM = 1e-4;
 const JOINT_MARGIN_MM = 0.12;
 
+export type SegmentBoxGroup = {
+  ownerIndex: number;
+  segments: FrameSegment[];
+  minX: number; maxX: number;
+  minY: number; maxY: number;
+  minZ: number; maxZ: number;
+  maxRadiusMm: number;
+};
+
+export type PartLegGroup = {
+  pins: { netIndex: number; legs: FrameSegment[] }[];
+  minX: number; maxX: number;
+  minY: number; maxY: number;
+  minZ: number; maxZ: number;
+  maxRadiusMm: number;
+};
+
 export type RoundObstacleContext = {
   obbs: PartObb[];
-  foreignLegsByNet: FrameSegment[][];
-  supportSegments: FrameSegment[];
-  foreignSegmentsByNet: FrameSegment[][];
+  partLegGroups: PartLegGroup[];
+  supportGroup: SegmentBoxGroup;
+  netSegmentGroups: SegmentBoxGroup[];
   wireRadiusMm: number;
   minMetalGapMm: number;
   /** Pin tips per net, so tip-attached segments are exempt from own-part body checks only where expected. */
@@ -454,10 +471,8 @@ function arcClearsObstacles(
   netIdx: number,
   ctx: RoundObstacleContext,
 ): boolean {
-  const { obbs, foreignLegsByNet, supportSegments, foreignSegmentsByNet, wireRadiusMm, minMetalGapMm, pitchZonesByNet } = ctx;
+  const { obbs, partLegGroups, supportGroup, netSegmentGroups, wireRadiusMm, minMetalGapMm, pitchZonesByNet } = ctx;
   const bodyMargin = wireRadiusMm + BODY_ROUND_CLEAR_MM;
-  const foreignLegs = foreignLegsByNet[netIdx];
-  const foreignSegs = foreignSegmentsByNet[netIdx];
   const pitchZones = pitchZonesByNet[netIdx];
 
   // Bounding box of the arc for fast pruning
@@ -528,9 +543,39 @@ function arcClearsObstacles(
     return true;
   };
 
-  if (!checkSegList(foreignLegs)) return false;
-  if (!checkSegList(supportSegments)) return false;
-  if (!checkSegList(foreignSegs)) return false;
+  for (let gIdx = 0; gIdx < partLegGroups.length; gIdx++) {
+    const grp = partLegGroups[gIdx];
+    const gPad = wireRadiusMm + grp.maxRadiusMm + minMetalGapMm;
+    if (ax1 < grp.minX - gPad || ax0 > grp.maxX + gPad) continue;
+    if (ay1 < grp.minY - gPad || ay0 > grp.maxY + gPad) continue;
+    if (az1 < grp.minZ - gPad || az0 > grp.maxZ + gPad) continue;
+    for (let pIdx = 0; pIdx < grp.pins.length; pIdx++) {
+      const pinEntry = grp.pins[pIdx];
+      if (pinEntry.netIndex === netIdx) continue;
+      if (!checkSegList(pinEntry.legs)) return false;
+    }
+  }
+
+  if (supportGroup.segments.length > 0) {
+    const sPad = wireRadiusMm + supportGroup.maxRadiusMm + minMetalGapMm;
+    if (
+      ax1 >= supportGroup.minX - sPad && ax0 <= supportGroup.maxX + sPad &&
+      ay1 >= supportGroup.minY - sPad && ay0 <= supportGroup.maxY + sPad &&
+      az1 >= supportGroup.minZ - sPad && az0 <= supportGroup.maxZ + sPad
+    ) {
+      if (!checkSegList(supportGroup.segments)) return false;
+    }
+  }
+
+  for (let gIdx = 0; gIdx < netSegmentGroups.length; gIdx++) {
+    const grp = netSegmentGroups[gIdx];
+    if (grp.ownerIndex === netIdx || grp.segments.length === 0) continue;
+    const gPad = wireRadiusMm + grp.maxRadiusMm + minMetalGapMm;
+    if (ax1 < grp.minX - gPad || ax0 > grp.maxX + gPad) continue;
+    if (ay1 < grp.minY - gPad || ay0 > grp.maxY + gPad) continue;
+    if (az1 < grp.minZ - gPad || az0 > grp.maxZ + gPad) continue;
+    if (!checkSegList(grp.segments)) return false;
+  }
   return true;
 }
 

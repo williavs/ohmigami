@@ -322,4 +322,76 @@ for (const item of readyIndex) {
   assert.ok(afterLongest <= beforeLongest + 0.1, `Fix it must not worsen close run (${beforeLongest} -> ${afterLongest})`);
 }
 
+// 7. Red-vs-black 3D spacing guard on all 8 moving ready sculptures: smallest surface gap,
+// and mm of red wire closer than 3 mm and 5 mm against ground wires and ground supports (0.5 mm sampling).
+{
+  const MOVING_RED_BLACK_LIMITS: Record<string, { minGapMm: number; close3Mm: number; close5Mm: number }> = {
+    'carousel-3d':      { minGapMm: 2.26, close3Mm: 4.5,  close5Mm: 21.0 },
+    'ferris-wheel-3d':  { minGapMm: 3.00, close3Mm: 0.0,  close5Mm: 29.5 },
+    'flapping-bird-3d': { minGapMm: 2.25, close3Mm: 5.0,  close5Mm: 27.5 },
+    'helicopter-3d':    { minGapMm: 3.30, close3Mm: 0.0,  close5Mm: 23.5 },
+    'oil-rig-3d':       { minGapMm: 1.64, close3Mm: 6.0,  close5Mm: 20.0 },
+    'radar-3d':         { minGapMm: 2.71, close3Mm: 3.0,  close5Mm: 26.0 },
+    'rocket-pad-3d':    { minGapMm: 1.54, close3Mm: 3.5,  close5Mm: 16.5 },
+    'servo-gate-3d':    { minGapMm: 1.54, close3Mm: 16.5, close5Mm: 40.0 },
+  };
+  const GAP_TOL_MM = 0.05;
+  const LEN_TOL_MM = 0.5;
+  const samplePolylines = (paths: readonly [number, number, number][][]) =>
+    paths.flatMap(poly =>
+      poly.slice(1).flatMap((end, idx) => {
+        const start = poly[idx];
+        const length = Math.hypot(end[0] - start[0], end[1] - start[1], end[2] - start[2]);
+        const steps = Math.ceil(length / 0.5);
+        return Array.from({ length: steps + 1 }, (_, step): [number, number, number] => [
+          start[0] + ((end[0] - start[0]) * step) / steps,
+          start[1] + ((end[1] - start[1]) * step) / steps,
+          start[2] + ((end[2] - start[2]) * step) / steps,
+        ]);
+      }),
+    );
+
+  console.log('\nMoving red-black 3D spacing (limits = live):');
+  for (const [slug, limit] of Object.entries(MOVING_RED_BLACK_LIMITS)) {
+    const spec: Spec = JSON.parse(fs.readFileSync(`public/ready/${slug}.json`, 'utf8'));
+    const built = build(spec, parts, { meshes, mode: 'full', arrange: false });
+    const redPoints = samplePolylines(built.nets.filter(net => net.kind === 'pwr').flatMap(net => net.paths));
+    const groundPoints = samplePolylines([
+      ...built.nets.filter(net => net.kind === 'gnd').flatMap(net => net.paths),
+      ...built.supports.filter(sup => sup.material === 'gnd').flatMap(sup => sup.paths),
+    ]);
+    let minCenterDist = Infinity;
+    let close3Count = 0;
+    let close5Count = 0;
+    for (const red of redPoints) {
+      let nearest = Infinity;
+      for (const black of groundPoints) {
+        const dist = Math.hypot(red[0] - black[0], red[1] - black[1], red[2] - black[2]);
+        if (dist < nearest) nearest = dist;
+      }
+      if (nearest < minCenterDist) minCenterDist = nearest;
+      if (nearest - 1 < 3) close3Count++;
+      if (nearest - 1 < 5) close5Count++;
+    }
+    const minGapMm = minCenterDist - 1;
+    const close3Mm = close3Count / 2;
+    const close5Mm = close5Count / 2;
+    console.log(
+      `  ${slug.padEnd(18)} minGap=${minGapMm.toFixed(2)} (>=${limit.minGapMm.toFixed(2)})  <3mm=${close3Mm.toFixed(1)} (<=${limit.close3Mm.toFixed(1)})  <5mm=${close5Mm.toFixed(1)} (<=${limit.close5Mm.toFixed(1)})`,
+    );
+    assert.ok(
+      minGapMm >= limit.minGapMm - GAP_TOL_MM,
+      `${slug}: red-black min gap ${minGapMm.toFixed(2)} mm < live ${limit.minGapMm.toFixed(2)} mm (-${GAP_TOL_MM})`,
+    );
+    assert.ok(
+      close3Mm <= limit.close3Mm + LEN_TOL_MM,
+      `${slug}: red closer than 3 mm is ${close3Mm.toFixed(1)} mm > live ${limit.close3Mm.toFixed(1)} mm (+${LEN_TOL_MM})`,
+    );
+    assert.ok(
+      close5Mm <= limit.close5Mm + LEN_TOL_MM,
+      `${slug}: red closer than 5 mm is ${close5Mm.toFixed(1)} mm > live ${limit.close5Mm.toFixed(1)} mm (+${LEN_TOL_MM})`,
+    );
+  }
+}
+
 console.log('\nkeep-apart: ALL PASSED');

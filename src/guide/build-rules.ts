@@ -1,6 +1,7 @@
 // Physical build rules for turning routed 3D wires into real cut-and-bent brass pieces and bent part legs.
 // Single source of truth used by both the guide and test/guide.ts.
 import { availableExtraLegMm, modelLegLengthMm, partLegSpec } from '../engine/legs.ts';
+import { placedBox3 } from '../engine/math.ts';
 import { canTakeHeaderPins, effectivePartMeta, mergeBoardWithHeaderMeshes } from '../shelf/headers.ts';
 import { makePartObb, segmentHitsObb, type PartObb } from '../engine/obb.ts';
 import type { Built, Net, PartMesh, Parts, Spec, V3 } from '../types.ts';
@@ -311,8 +312,8 @@ export function decomposeNetByBuildRules(
       const walkLen = runLength(points, walk);
       const endsAtPin = (pinsAtVertex.get(endV)?.length ?? 0) > 0;
       const isolatedTwoPin = endsAtPin && degreeOf(endV) === 1;
-      // Only peel if it is shorter than MIN_PIECE_MM (a stub/short hop) or an isolated 2-pin net; keep >= 10 mm continuous bus runs intact.
-      if (walkLen <= bendable.extraReachMm && (walkLen < MIN_PIECE_MM || isolatedTwoPin)) {
+      // Only peel if it is shorter than MIN_PIECE_MM (a stub/short hop) or an isolated 2-pin bare net; keep >= 10 mm bus/sleeved runs intact.
+      if (walkLen <= bendable.extraReachMm && (walkLen < MIN_PIECE_MM || (isolatedTwoPin && !flexible))) {
         candidates.push({ v0, pin: bendable, walk, edgeIds, walkLen, endsAtPin });
       }
     }
@@ -863,7 +864,26 @@ export function checkBuildRules(
       const mesh = rawMesh && sp?.header_pins && canTakeHeaderPins(baseMeta)
         ? mergeBoardWithHeaderMeshes(rawMesh, baseMeta, meshes)
         : rawMesh;
-      return makePartObb(p.id, p.pos, p.rot, meta, mesh);
+      const obb = makePartObb(p.id, p.pos, p.rot, meta, mesh);
+      // Tabbed 18650 cells have 0.15 mm flat nickel tabs sticking past the cylindrical can:
+      // trim the iron-reachability body box along X to the actual cylinder so open air above the tab stays reachable.
+      if ((p.type.startsWith('cell18650-tabs') || p.type === 'cell18650-protected-tabs') && meta.legs) {
+        const innerXs = Object.values(meta.legs)
+          .map(leg => leg.pts[leg.pts.length - 1]?.[0])
+          .filter((x): x is number => Number.isFinite(x));
+        if (innerXs.length >= 2) {
+          const localBody: [number, number, number, number, number, number] = [
+            Math.max(obb.localBody[0], Math.min(...innerXs)),
+            Math.min(obb.localBody[1], Math.max(...innerXs)),
+            obb.localBody[2],
+            obb.localBody[3],
+            obb.localBody[4],
+            obb.localBody[5],
+          ];
+          return { ...obb, localBody, worldBody: placedBox3(p.pos, p.rot, localBody) };
+        }
+      }
+      return obb;
     });
   const checkedSpots: V3[] = [];
   for (const piece of pieces) {

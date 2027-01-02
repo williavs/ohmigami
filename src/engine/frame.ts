@@ -412,17 +412,21 @@ export function buildMinimalFrame(ctx: StyleFrameContext): FrameResult {
   }
 
   const spine: V3[] = [[ctx.x0Mm, spineYMm, spineZMm], [ctx.x1Mm, spineYMm, spineZMm]];
+  const archHeightMm = spineZMm - FLOOR_Z_MM;
+  const footSplayY = archHeightMm < 3.5 ? round3(Math.sqrt(Math.max(0, 4.0 * 4.0 - archHeightMm * archHeightMm))) : 0;
+  const topHalfWidth = footSplayY > 0 ? Math.max(4.0, round3(ctx.archHalfWidthMm - footSplayY)) : ctx.archHalfWidthMm;
+  const footHalfWidth = round3(topHalfWidth + footSplayY);
   const leftArchRaw: V3[] = [
-    [ctx.x0Mm, round3(spineYMm - ctx.archHalfWidthMm), FLOOR_Z_MM],
-    [ctx.x0Mm, round3(spineYMm - ctx.archHalfWidthMm), spineZMm],
-    [ctx.x0Mm, round3(spineYMm + ctx.archHalfWidthMm), spineZMm],
-    [ctx.x0Mm, round3(spineYMm + ctx.archHalfWidthMm), FLOOR_Z_MM],
+    [ctx.x0Mm, round3(spineYMm - footHalfWidth), FLOOR_Z_MM],
+    [ctx.x0Mm, round3(spineYMm - topHalfWidth), spineZMm],
+    [ctx.x0Mm, round3(spineYMm + topHalfWidth), spineZMm],
+    [ctx.x0Mm, round3(spineYMm + footHalfWidth), FLOOR_Z_MM],
   ];
   const rightArchRaw: V3[] = [
-    [ctx.x1Mm, round3(spineYMm - ctx.archHalfWidthMm), FLOOR_Z_MM],
-    [ctx.x1Mm, round3(spineYMm - ctx.archHalfWidthMm), spineZMm],
-    [ctx.x1Mm, round3(spineYMm + ctx.archHalfWidthMm), spineZMm],
-    [ctx.x1Mm, round3(spineYMm + ctx.archHalfWidthMm), FLOOR_Z_MM],
+    [ctx.x1Mm, round3(spineYMm - footHalfWidth), FLOOR_Z_MM],
+    [ctx.x1Mm, round3(spineYMm - topHalfWidth), spineZMm],
+    [ctx.x1Mm, round3(spineYMm + topHalfWidth), spineZMm],
+    [ctx.x1Mm, round3(spineYMm + footHalfWidth), FLOOR_Z_MM],
   ];
   const archRadius = Math.min(ctx.bendRadiusMm, ctx.archHalfWidthMm * 0.45);
   const leftArchFinal = roundOpenPolyline(leftArchRaw, archRadius, 4);

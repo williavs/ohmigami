@@ -6,6 +6,8 @@ import { FLOOR_Z_MM, polylinesClearContext, r3, roundClosedCorners, type StyleFr
 
 const COMPACT_MARGIN_MM = 2.4;
 const COMPACT_BEND_RADIUS_MM = 1.5;
+/** Keeps standoff legs and ground taps >= 4 mm from ring corners so bends stay >= 3 mm from cut ends. */
+const COMPACT_CORNER_INSET_MM = 4.0;
 
 export function checkCompactSuitability(spec: Spec, _partsMeta: Parts): StyleSuitability {
   if (spec.parts.some(p => p.type === 'cell18650')) {
@@ -29,6 +31,7 @@ export function buildCompactFrame(ctx: StyleFrameContext): FrameResult {
   const deckZ = r3(Math.max(FLOOR_Z_MM + 2.2, ctx.planesMm[1] - 1.8));
 
   for (let attempt = 0; attempt < 5; attempt++) {
+    const inset = r3(Math.min(COMPACT_CORNER_INSET_MM, (x1Mm - x0Mm) * 0.25, (y1Mm - y0Mm) * 0.25));
     const rect: V3[] = [
       [x0Mm, y0Mm, deckZ],
       [x1Mm, y0Mm, deckZ],
@@ -37,10 +40,10 @@ export function buildCompactFrame(ctx: StyleFrameContext): FrameResult {
       [x0Mm, y0Mm, deckZ],
     ];
     const posts: V3[][] = [
-      [[x0Mm, y0Mm, deckZ], [x0Mm, y0Mm, FLOOR_Z_MM]],
-      [[x1Mm, y0Mm, deckZ], [x1Mm, y0Mm, FLOOR_Z_MM]],
-      [[x1Mm, y1Mm, deckZ], [x1Mm, y1Mm, FLOOR_Z_MM]],
-      [[x0Mm, y1Mm, deckZ], [x0Mm, y1Mm, FLOOR_Z_MM]],
+      [[r3(x0Mm + inset), y0Mm, deckZ], [r3(x0Mm + inset), y0Mm, FLOOR_Z_MM]],
+      [[r3(x1Mm - inset), y0Mm, deckZ], [r3(x1Mm - inset), y0Mm, FLOOR_Z_MM]],
+      [[r3(x1Mm - inset), y1Mm, deckZ], [r3(x1Mm - inset), y1Mm, FLOOR_Z_MM]],
+      [[r3(x0Mm + inset), y1Mm, deckZ], [r3(x0Mm + inset), y1Mm, FLOOR_Z_MM]],
     ];
     if (polylinesClearContext([rect, ...posts], ctx.wireRadiusMm, ctx.minMetalGapMm, ctx.obbs, ctx.foreignLegs, ctx.supportSegments)) {
       break;
@@ -52,6 +55,7 @@ export function buildCompactFrame(ctx: StyleFrameContext): FrameResult {
   }
 
   const trim = Math.min(COMPACT_BEND_RADIUS_MM, (x1Mm - x0Mm) * 0.35, (y1Mm - y0Mm) * 0.35);
+  const inset = r3(Math.min(Math.max(trim, COMPACT_CORNER_INSET_MM), (x1Mm - x0Mm) * 0.25, (y1Mm - y0Mm) * 0.25));
   const rawRing: V3[] = [
     [x0Mm, y0Mm, deckZ],
     [x1Mm, y0Mm, deckZ],
@@ -61,19 +65,19 @@ export function buildCompactFrame(ctx: StyleFrameContext): FrameResult {
   ];
   const roundedRing = roundClosedCorners(rawRing, trim, 4);
 
-  // Place the 4 short vertical standoffs at the straight-edge starts (x0Mm + trim, y0Mm) etc. so every post welds cleanly!
+  // Place the 4 vertical standoffs >= 4 mm from corners so the closed ring's cut ends stay >= 3 mm from corner bends.
   const legSpots: V3[] = [
-    [r3(x0Mm + trim), y0Mm, deckZ],
-    [r3(x1Mm - trim), y0Mm, deckZ],
-    [r3(x1Mm - trim), y1Mm, deckZ],
-    [r3(x0Mm + trim), y1Mm, deckZ],
+    [r3(x0Mm + inset), y0Mm, deckZ],
+    [r3(x1Mm - inset), y0Mm, deckZ],
+    [r3(x1Mm - inset), y1Mm, deckZ],
+    [r3(x0Mm + inset), y1Mm, deckZ],
   ];
   const legs: V3[][] = legSpots.map(top => [top, [top[0], top[1], FLOOR_Z_MM]]);
   const connectSegments: [V3, V3][] = [
-    [[r3(x0Mm + trim), y0Mm, deckZ], [r3(x1Mm - trim), y0Mm, deckZ]],
-    [[x1Mm, r3(y0Mm + trim), deckZ], [x1Mm, r3(y1Mm - trim), deckZ]],
-    [[r3(x1Mm - trim), y1Mm, deckZ], [r3(x0Mm + trim), y1Mm, deckZ]],
-    [[x0Mm, r3(y1Mm - trim), deckZ], [x0Mm, r3(y0Mm + trim), deckZ]],
+    [[r3(x0Mm + inset), y0Mm, deckZ], [r3(x1Mm - inset), y0Mm, deckZ]],
+    [[x1Mm, r3(y0Mm + inset), deckZ], [x1Mm, r3(y1Mm - inset), deckZ]],
+    [[r3(x1Mm - inset), y1Mm, deckZ], [r3(x0Mm + inset), y1Mm, deckZ]],
+    [[x0Mm, r3(y1Mm - inset), deckZ], [x0Mm, r3(y0Mm + inset), deckZ]],
   ];
   const joints: V3[] = [
     ...legSpots,

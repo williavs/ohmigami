@@ -1,6 +1,6 @@
 import type { PartMesh, V3 } from '../types.ts';
 import type { Box6 } from './math.ts';
-import { worldToLocal } from './math.ts';
+import { rotMatrix } from './math.ts';
 import { segMinDist } from './routing.ts';
 
 interface BVHNode {
@@ -396,20 +396,33 @@ export function wireMeshOverlap(
   const fullArea = Math.PI * r * r;
   const sampleArea = fullArea / diskOffsets.length;
 
+  const px0 = partPos[0], py0 = partPos[1], pz0 = partPos[2];
+  const hasRot = partRot[0] !== 0 || partRot[1] !== 0 || partRot[2] !== 0;
+  const rm = hasRot ? rotMatrix(partRot) : null;
+  const m0 = rm ? rm[0] : 1, m1 = rm ? rm[1] : 0, m2 = rm ? rm[2] : 0;
+  const m3 = rm ? rm[3] : 0, m4 = rm ? rm[4] : 1, m5 = rm ? rm[5] : 0;
+  const m6 = rm ? rm[6] : 0, m7 = rm ? rm[7] : 0, m8 = rm ? rm[8] : 1;
+
   for (const poly of paths) {
     for (let k = 0; k < poly.length - 1; k++) {
       const wa = poly[k], wb = poly[k + 1];
 
-      const la = worldToLocal(partPos, partRot, wa);
-      const lb = worldToLocal(partPos, partRot, wb);
-      const segMinX = la[0] < lb[0] ? la[0] : lb[0], segMaxX = la[0] > lb[0] ? la[0] : lb[0];
+      const dax = wa[0] - px0, day = wa[1] - py0, daz = wa[2] - pz0;
+      const dbx = wb[0] - px0, dby = wb[1] - py0, dbz = wb[2] - pz0;
+      const lax = hasRot ? m0 * dax + m3 * day + m6 * daz : dax;
+      const lay = hasRot ? m1 * dax + m4 * day + m7 * daz : day;
+      const laz = hasRot ? m2 * dax + m5 * day + m8 * daz : daz;
+      const lbx = hasRot ? m0 * dbx + m3 * dby + m6 * dbz : dbx;
+      const lby = hasRot ? m1 * dbx + m4 * dby + m7 * dbz : dby;
+      const lbz = hasRot ? m2 * dbx + m5 * dby + m8 * dbz : dbz;
+      const segMinX = lax < lbx ? lax : lbx, segMaxX = lax > lbx ? lax : lbx;
       if (segMaxX < bx0 || segMinX > bx1) continue;
-      const segMinY = la[1] < lb[1] ? la[1] : lb[1], segMaxY = la[1] > lb[1] ? la[1] : lb[1];
+      const segMinY = lay < lby ? lay : lby, segMaxY = lay > lby ? lay : lby;
       if (segMaxY < by0 || segMinY > by1) continue;
-      const segMinZ = la[2] < lb[2] ? la[2] : lb[2], segMaxZ = la[2] > lb[2] ? la[2] : lb[2];
+      const segMinZ = laz < lbz ? laz : lbz, segMaxZ = laz > lbz ? laz : lbz;
       if (segMaxZ < bz0 || segMinZ > bz1) continue;
 
-      const dx = lb[0] - la[0], dy = lb[1] - la[1], dz = lb[2] - la[2];
+      const dx = lbx - lax, dy = lby - lay, dz = lbz - laz;
       const len = Math.sqrt(dx * dx + dy * dy + dz * dz);
       if (len < 0.01) continue;
 
@@ -422,9 +435,9 @@ export function wireMeshOverlap(
         if (t1 < tMax) tMax = t1;
         return tMin <= tMax;
       };
-      if (!clipAxis(la[0], dx, bx0, bx1)) continue;
-      if (!clipAxis(la[1], dy, by0, by1)) continue;
-      if (!clipAxis(la[2], dz, bz0, bz1)) continue;
+      if (!clipAxis(lax, dx, bx0, bx1)) continue;
+      if (!clipAxis(lay, dy, by0, by1)) continue;
+      if (!clipAxis(laz, dz, bz0, bz1)) continue;
 
       const subLen = (tMax - tMin) * len;
       if (subLen < 0.01) continue;
@@ -448,9 +461,9 @@ export function wireMeshOverlap(
         const t = tMin + ((s + 0.5) / steps) * (tMax - tMin);
         const wp: V3 = [wa[0] + (wb[0] - wa[0]) * t, wa[1] + (wb[1] - wa[1]) * t, wa[2] + (wb[2] - wa[2]) * t];
         if (skipLeads && nearOwnLead(wp)) continue;
-        const px = la[0] + dx * t;
-        const py = la[1] + dy * t;
-        const pz = la[2] + dz * t;
+        const px = lax + dx * t;
+        const py = lay + dy * t;
+        const pz = laz + dz * t;
         // Fast skip if centerline is farther than r from mesh surface AND not inside
         const dSurf = pointToMeshDist(accel, px, py, pz, r);
         const centerInside = pointInsideMesh(accel, px, py, pz);
@@ -500,19 +513,22 @@ export function wireMeshOverlap(
     const jz0 = localBox[4] - jr, jz1 = localBox[5] + jr;
     for (const jw of joints) {
       if (skipLeads && nearOwnLead(jw)) continue;
-      const jl = worldToLocal(partPos, partRot, jw);
-      if (jl[0] < jx0 || jl[0] > jx1 || jl[1] < jy0 || jl[1] > jy1 || jl[2] < jz0 || jl[2] > jz1) {
+      const djx = jw[0] - px0, djy = jw[1] - py0, djz = jw[2] - pz0;
+      const jlx = hasRot ? m0 * djx + m3 * djy + m6 * djz : djx;
+      const jly = hasRot ? m1 * djx + m4 * djy + m7 * djz : djy;
+      const jlz = hasRot ? m2 * djx + m5 * djy + m8 * djz : djz;
+      if (jlx < jx0 || jlx > jx1 || jly < jy0 || jly > jy1 || jlz < jz0 || jlz > jz1) {
         continue;
       }
-      const dSurf = pointToMeshDist(accel, jl[0], jl[1], jl[2], jr);
-      const cIn = pointInsideMesh(accel, jl[0], jl[1], jl[2]);
+      const dSurf = pointToMeshDist(accel, jlx, jly, jlz, jr);
+      const cIn = pointInsideMesh(accel, jlx, jly, jlz);
       if (!cIn && dSurf >= jr) continue;
       let cnt = 0;
       for (const [ox, oy, oz] of SPHERE_OFFSETS) {
         // Count only sphere points outside the cylinder core (avoid double-counting cylinder volume)
         const radSq = ox * ox + oy * oy + oz * oz;
         if (radSq < 0.44) continue; // inner core already counted by cylinder segments
-        if (insideBody(jl[0] + jr * ox, jl[1] + jr * oy, jl[2] + jr * oz)) {
+        if (insideBody(jlx + jr * ox, jly + jr * oy, jlz + jr * oz)) {
           cnt++;
         }
       }

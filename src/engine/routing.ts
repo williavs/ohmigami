@@ -541,10 +541,69 @@ export type CrossingReport = [string, string, number, V3];
 
 type Conflict = ['jog' | 'hop' | 'none', number, number, number, number, V3, V3, number, number];
 
-function scanConflicts(nets: ResolverNet[], margin: number, diaOverride: number | null = null): Conflict[] {
+function scanConflicts(
+  nets: ResolverNet[],
+  margin: number,
+  diaOverride: number | null = null,
+  skipPair?: (ai: number, bi: number) => boolean,
+): Conflict[] {
   const out: Conflict[] = [];
-  for (let bi = 0; bi < nets.length; bi++) {
+  const netCount = nets.length;
+  const netBoxes = new Float64Array(netCount * 6);
+  const polyBoxes: Float64Array[] = new Array(netCount);
+
+  for (let ni = 0; ni < netCount; ni++) {
+    const paths = nets[ni][1];
+    const pBoxes = new Float64Array(paths.length * 6);
+    polyBoxes[ni] = pBoxes;
+    let nx0 = Infinity, nx1 = -Infinity, ny0 = Infinity, ny1 = -Infinity, nz0 = Infinity, nz1 = -Infinity;
+    for (let pi = 0; pi < paths.length; pi++) {
+      const poly = paths[pi];
+      let px0 = Infinity, px1 = -Infinity, py0 = Infinity, py1 = -Infinity, pz0 = Infinity, pz1 = -Infinity;
+      for (let k = 0; k < poly.length; k++) {
+        const pt = poly[k];
+        if (pt[0] < px0) px0 = pt[0]; if (pt[0] > px1) px1 = pt[0];
+        if (pt[1] < py0) py0 = pt[1]; if (pt[1] > py1) py1 = pt[1];
+        if (pt[2] < pz0) pz0 = pt[2]; if (pt[2] > pz1) pz1 = pt[2];
+      }
+      const pOff = pi * 6;
+      pBoxes[pOff] = px0; pBoxes[pOff + 1] = px1;
+      pBoxes[pOff + 2] = py0; pBoxes[pOff + 3] = py1;
+      pBoxes[pOff + 4] = pz0; pBoxes[pOff + 5] = pz1;
+      if (px0 < nx0) nx0 = px0; if (px1 > nx1) nx1 = px1;
+      if (py0 < ny0) ny0 = py0; if (py1 > ny1) ny1 = py1;
+      if (pz0 < nz0) nz0 = pz0; if (pz1 > nz1) nz1 = pz1;
+    }
+    const nOff = ni * 6;
+    netBoxes[nOff] = nx0; netBoxes[nOff + 1] = nx1;
+    netBoxes[nOff + 2] = ny0; netBoxes[nOff + 3] = ny1;
+    netBoxes[nOff + 4] = nz0; netBoxes[nOff + 5] = nz1;
+  }
+
+  for (let bi = 0; bi < netCount; bi++) {
     const [, bpaths, bdia] = nets[bi];
+    const bOff = bi * 6;
+    const bnx0 = netBoxes[bOff], bnx1 = netBoxes[bOff + 1];
+    const bny0 = netBoxes[bOff + 2], bny1 = netBoxes[bOff + 3];
+    const bnz0 = netBoxes[bOff + 4], bnz1 = netBoxes[bOff + 5];
+    if (bnx0 > bnx1) continue;
+
+    // Collect candidate foreign nets whose AABB overlaps net bi within clear
+    const nearNets: number[] = [];
+    for (let ai = 0; ai < netCount; ai++) {
+      if (ai === bi) continue;
+      if (skipPair && skipPair(ai, bi)) continue;
+      const aOff = ai * 6;
+      const anx0 = netBoxes[aOff], anx1 = netBoxes[aOff + 1];
+      if (anx0 > anx1) continue;
+      const clear = diaOverride !== null ? diaOverride + margin : (bdia + nets[ai][2]) / 2 + margin;
+      if (anx0 > bnx1 + clear || anx1 < bnx0 - clear) continue;
+      if (netBoxes[aOff + 2] > bny1 + clear || netBoxes[aOff + 3] < bny0 - clear) continue;
+      if (netBoxes[aOff + 4] > bnz1 + clear || netBoxes[aOff + 5] < bnz0 - clear) continue;
+      nearNets.push(ai);
+    }
+    if (nearNets.length === 0) continue;
+
     for (let bpI = 0; bpI < bpaths.length; bpI++) {
       const bpath = bpaths[bpI];
       for (let k = 0; k < bpath.length - 1; k++) {
@@ -554,11 +613,20 @@ function scanConflicts(nets: ResolverNet[], margin: number, diaOverride: number 
         const ax0 = a[0] < b[0] ? a[0] : b[0], ax1 = a[0] > b[0] ? a[0] : b[0];
         const ay0 = a[1] < b[1] ? a[1] : b[1], ay1 = a[1] > b[1] ? a[1] : b[1];
         const az0 = a[2] < b[2] ? a[2] : b[2], az1 = a[2] > b[2] ? a[2] : b[2];
-        for (let ai = 0; ai < nets.length; ai++) {
-          if (ai === bi) continue;
+        for (let ni = 0; ni < nearNets.length; ni++) {
+          const ai = nearNets[ni];
           const [, apaths, adia] = nets[ai];
           const clear = diaOverride !== null ? diaOverride + margin : (bdia + adia) / 2 + margin;
+          const aOff = ai * 6;
+          if (netBoxes[aOff] > ax1 + clear || netBoxes[aOff + 1] < ax0 - clear) continue;
+          if (netBoxes[aOff + 2] > ay1 + clear || netBoxes[aOff + 3] < ay0 - clear) continue;
+          if (netBoxes[aOff + 4] > az1 + clear || netBoxes[aOff + 5] < az0 - clear) continue;
+          const apBoxes = polyBoxes[ai];
           for (let apI = 0; apI < apaths.length; apI++) {
+            const pOff = apI * 6;
+            if (apBoxes[pOff] > ax1 + clear || apBoxes[pOff + 1] < ax0 - clear) continue;
+            if (apBoxes[pOff + 2] > ay1 + clear || apBoxes[pOff + 3] < ay0 - clear) continue;
+            if (apBoxes[pOff + 4] > az1 + clear || apBoxes[pOff + 5] < az0 - clear) continue;
             const apath = apaths[apI];
             for (let m = 0; m < apath.length - 1; m++) {
               const c = apath[m], d = apath[m + 1];
@@ -585,11 +653,14 @@ function scanConflicts(nets: ResolverNet[], margin: number, diaOverride: number 
   return out;
 }
 
-export function reportCrossings(nets: ResolverNet[]): CrossingReport[] {
+export function reportCrossings(
+  nets: ResolverNet[],
+  skipPair?: (ai: number, bi: number) => boolean,
+): CrossingReport[] {
   const margin = 0.4;
   const seen = new Set<string>();
   const final: CrossingReport[] = [];
-  for (const [, bi, bpI, k, ai, c, , dd, clear] of scanConflicts(nets, margin)) {
+  for (const [, bi, bpI, k, ai, c, , dd, clear] of scanConflicts(nets, margin, null, skipPair)) {
     if (dd >= clear - margin - 0.15) continue;
     const a = nets[bi][1][bpI][k];
     const mid: V3 = [

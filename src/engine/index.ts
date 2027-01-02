@@ -4,7 +4,7 @@ import { applyHeaderPins, basePartType } from '../shelf/headers.ts';
 import type { Built, Fault, Net, PartMesh, PartMeta, Parts, PinLeg, RouterStyle, Spec, SpecPart, V3 } from '../types.ts';
 import { gridReroute } from './astar.ts';
 import type { Box4, Box6 } from './math.ts';
-import { dist3, dot3, placedBox3, rotPt, turn } from './math.ts';
+import { dist3, dot3, placedBox3, rotMatrix, rotPt, turn } from './math.ts';
 import type { LocalLeg, SkipLead } from './mesh.ts';
 import { warmMeshBvh, wireMeshOverlap } from './mesh.ts';
 import {
@@ -14,7 +14,7 @@ import {
   WANTED_POWER_GAP_MM,
   wirePushDeflectionMm,
 } from './keep-apart.ts';
-import type { TogetherState } from './negotiate.ts';
+import type { RouteWorkCounts, TogetherState } from './negotiate.ts';
 import { DEFAULT_WEIGHTS, getPreRoundPaths, recordTogetherFaults, routeTogether, storeTogetherState, STYLES } from './negotiate.ts';
 import {
   ALL_ROUTER_STYLES,
@@ -82,9 +82,126 @@ export type BuildOpts = {
   routing?: 'harness';
   /** Skip Stage 9 strength bracing during internal layout-search trials (final build always strengthens). */
   skipStrengthen?: boolean;
+  /** Optional hint of moved part IDs during interactive drag; omitted callers still auto-detect from `prev`. */
+  moved?: string[];
   /** Wanted surface-to-surface gap (mm) between opposite supply-side wires. Default WANTED_POWER_GAP_MM (8 mm); 0 switches it off. */
   keepApartGapMm?: number;
 };
+
+type MeshUndersideGrid = {
+  rpos: Float32Array;
+  minX: number;
+  maxX: number;
+  minY: number;
+  maxY: number;
+  invCellX: number;
+  invCellY: number;
+  cellStarts: Int32Array;
+  triIndices: Int32Array;
+};
+
+const MESH_UNDERSIDE_GRID_DIM = 16;
+const MESH_UNDERSIDE_PAD_MM = 0.15;
+const MESH_UNDERSIDE_CACHE = new WeakMap<PartMesh, Map<string, MeshUndersideGrid>>();
+
+function getMeshUndersideGrid(mesh: PartMesh, rot: V3): MeshUndersideGrid {
+  const [rx, ry, rz] = rot;
+  const noRot = (rx % 360) === 0 && (ry % 360) === 0 && (rz % 360) === 0;
+  const key = noRot ? '0' : `${rx},${ry},${rz}`;
+  let byRot = MESH_UNDERSIDE_CACHE.get(mesh);
+  if (!byRot) {
+    byRot = new Map();
+    MESH_UNDERSIDE_CACHE.set(mesh, byRot);
+  }
+  const hit = byRot.get(key);
+  if (hit) return hit;
+
+  const srcPos = mesh.pos;
+  const idx = mesh.idx;
+  let rpos: Float32Array;
+  if (noRot) {
+    rpos = srcPos;
+  } else {
+    const m = rotMatrix(rot);
+    const m0 = m[0], m1 = m[1], m2 = m[2];
+    const m3 = m[3], m4 = m[4], m5 = m[5];
+    const m6 = m[6], m7 = m[7], m8 = m[8];
+    rpos = new Float32Array(srcPos.length);
+    for (let i = 0; i < srcPos.length; i += 3) {
+      const lx = srcPos[i], ly = srcPos[i + 1], lz = srcPos[i + 2];
+      rpos[i] = m0 * lx + m1 * ly + m2 * lz;
+      rpos[i + 1] = m3 * lx + m4 * ly + m5 * lz;
+      rpos[i + 2] = m6 * lx + m7 * ly + m8 * lz;
+    }
+  }
+
+  let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+  for (let i = 0; i < rpos.length; i += 3) {
+    const x = rpos[i], y = rpos[i + 1];
+    if (x < minX) minX = x; if (x > maxX) maxX = x;
+    if (y < minY) minY = y; if (y > maxY) maxY = y;
+  }
+  minX -= MESH_UNDERSIDE_PAD_MM; maxX += MESH_UNDERSIDE_PAD_MM;
+  minY -= MESH_UNDERSIDE_PAD_MM; maxY += MESH_UNDERSIDE_PAD_MM;
+  const dim = MESH_UNDERSIDE_GRID_DIM;
+  const spanX = Math.max(1e-3, maxX - minX);
+  const spanY = Math.max(1e-3, maxY - minY);
+  const invCellX = dim / spanX;
+  const invCellY = dim / spanY;
+  const cellCount = dim * dim;
+  const counts = new Int32Array(cellCount);
+  const triCount = (idx.length / 3) | 0;
+
+  for (let t = 0; t < triCount; t++) {
+    const i0 = idx[t * 3] * 3, i1 = idx[t * 3 + 1] * 3, i2 = idx[t * 3 + 2] * 3;
+    const ax = rpos[i0], ay = rpos[i0 + 1];
+    const bx = rpos[i1], by = rpos[i1 + 1];
+    const cx = rpos[i2], cy = rpos[i2 + 1];
+    const tMinX = Math.min(ax, bx, cx) - MESH_UNDERSIDE_PAD_MM;
+    const tMaxX = Math.max(ax, bx, cx) + MESH_UNDERSIDE_PAD_MM;
+    const tMinY = Math.min(ay, by, cy) - MESH_UNDERSIDE_PAD_MM;
+    const tMaxY = Math.max(ay, by, cy) + MESH_UNDERSIDE_PAD_MM;
+    const c0x = Math.max(0, Math.min(dim - 1, Math.floor((tMinX - minX) * invCellX)));
+    const c1x = Math.max(0, Math.min(dim - 1, Math.floor((tMaxX - minX) * invCellX)));
+    const c0y = Math.max(0, Math.min(dim - 1, Math.floor((tMinY - minY) * invCellY)));
+    const c1y = Math.max(0, Math.min(dim - 1, Math.floor((tMaxY - minY) * invCellY)));
+    for (let cyi = c0y; cyi <= c1y; cyi++) {
+      const row = cyi * dim;
+      for (let cxi = c0x; cxi <= c1x; cxi++) counts[row + cxi]++;
+    }
+  }
+
+  const cellStarts = new Int32Array(cellCount + 1);
+  for (let c = 0; c < cellCount; c++) cellStarts[c + 1] = cellStarts[c] + counts[c];
+  const triIndices = new Int32Array(cellStarts[cellCount]);
+  const writePos = new Int32Array(cellStarts.subarray(0, cellCount));
+
+  for (let t = 0; t < triCount; t++) {
+    const i0 = idx[t * 3] * 3, i1 = idx[t * 3 + 1] * 3, i2 = idx[t * 3 + 2] * 3;
+    const ax = rpos[i0], ay = rpos[i0 + 1];
+    const bx = rpos[i1], by = rpos[i1 + 1];
+    const cx = rpos[i2], cy = rpos[i2 + 1];
+    const tMinX = Math.min(ax, bx, cx) - MESH_UNDERSIDE_PAD_MM;
+    const tMaxX = Math.max(ax, bx, cx) + MESH_UNDERSIDE_PAD_MM;
+    const tMinY = Math.min(ay, by, cy) - MESH_UNDERSIDE_PAD_MM;
+    const tMaxY = Math.max(ay, by, cy) + MESH_UNDERSIDE_PAD_MM;
+    const c0x = Math.max(0, Math.min(dim - 1, Math.floor((tMinX - minX) * invCellX)));
+    const c1x = Math.max(0, Math.min(dim - 1, Math.floor((tMaxX - minX) * invCellX)));
+    const c0y = Math.max(0, Math.min(dim - 1, Math.floor((tMinY - minY) * invCellY)));
+    const c1y = Math.max(0, Math.min(dim - 1, Math.floor((tMaxY - minY) * invCellY)));
+    for (let cyi = c0y; cyi <= c1y; cyi++) {
+      const row = cyi * dim;
+      for (let cxi = c0x; cxi <= c1x; cxi++) {
+        triIndices[writePos[row + cxi]++] = t * 3;
+      }
+    }
+  }
+
+  const entry: MeshUndersideGrid = { rpos, minX, maxX, minY, maxY, invCellX, invCellY, cellStarts, triIndices };
+  if (byRot.size >= 8) byRot.clear();
+  byRot.set(key, entry);
+  return entry;
+}
 
 type PrevChoices = {
   heights: Record<string, number>;
@@ -94,6 +211,68 @@ type PrevChoices = {
   exitDirs: Record<string, number>;       // key: `${partId}\0${pinName}` -> candidate dir index 0..3
   declashEdges: Record<string, number>;   // key: `${netName}\0${pinIdx}\0${foreignPartId}` -> box edge 0..3
 };
+
+type CachedGroup1Hit = {
+  fault: Fault;
+  shorted: boolean;
+  spot: { net: string; kind: 'short' | 'close'; at: V3 };
+};
+
+type CachedGroup2Hit = {
+  bestGap: number;
+  bestAt: V3;
+  bestKind: 'ww' | 'jj' | 'jwA' | 'jwB';
+};
+
+type FastPostCheckCache = {
+  minMetalGap: number;
+  jointRadius: number;
+  leadLen: number;
+  wireDia: number;
+  partMetals: Map<string, { type: string; label: string; pos: V3; rot: V3; pwm: unknown }>;
+  netMetals: Map<string, { paths: V3[][]; joints: V3[]; dia: number; tipsKey: string; connected: boolean; nm: unknown }>;
+  leftover: CrossingReport[];
+  group1Hits: Map<string, CachedGroup1Hit[]>;
+  group2Hits: Map<string, CachedGroup2Hit>;
+  meshHits: Map<string, { volume: number; at?: V3 }>;
+  meshStepMm: number;
+  fastMesh: boolean;
+};
+
+export type BuildWorkCounts = RouteWorkCounts & {
+  meshOverlapChecks: number;
+  bareMetalNetPairs: number;
+};
+
+const WORK_COUNTS_CACHE = new WeakMap<Built, BuildWorkCounts>();
+
+export function getBuildWorkCounts(built: Built): BuildWorkCounts | undefined {
+  return WORK_COUNTS_CACHE.get(built);
+}
+
+const POST_CHECK_CACHE = new WeakMap<Built, FastPostCheckCache>();
+
+function sameV3Exact(a: V3, b: V3): boolean {
+  return a[0] === b[0] && a[1] === b[1] && a[2] === b[2];
+}
+
+function samePointsExact(a: readonly V3[], b: readonly V3[]): boolean {
+  if (a === b) return true;
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) {
+    if (a[i][0] !== b[i][0] || a[i][1] !== b[i][1] || a[i][2] !== b[i][2]) return false;
+  }
+  return true;
+}
+
+function samePathsExact(a: readonly V3[][], b: readonly V3[][]): boolean {
+  if (a === b) return true;
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) {
+    if (!samePointsExact(a[i], b[i])) return false;
+  }
+  return true;
+}
 
 const PREV_STORE = new WeakMap<Built, PrevChoices>();
 
@@ -655,17 +834,49 @@ function isNetConnected(tips: V3[], paths: V3[][]): boolean {
   const adj: number[][] = Array.from({ length: nP }, () => []);
   const tol = 0.08;
 
+  const pBoxes = new Float64Array(nP * 6);
+  for (let i = 0; i < nP; i++) {
+    const poly = paths[i];
+    let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+    for (let k = 0; k < poly.length; k++) {
+      const pt = poly[k];
+      if (pt[0] < x0) x0 = pt[0]; if (pt[0] > x1) x1 = pt[0];
+      if (pt[1] < y0) y0 = pt[1]; if (pt[1] > y1) y1 = pt[1];
+      if (pt[2] < z0) z0 = pt[2]; if (pt[2] > z1) z1 = pt[2];
+    }
+    const off = i * 6;
+    pBoxes[off] = x0; pBoxes[off + 1] = x1;
+    pBoxes[off + 2] = y0; pBoxes[off + 3] = y1;
+    pBoxes[off + 4] = z0; pBoxes[off + 5] = z1;
+  }
+
   const polyTouch = (pa: V3[], pb: V3[]): boolean => {
     for (let i = 0; i < pa.length - 1; i++) {
+      const a0 = pa[i], a1 = pa[i + 1];
+      const ax0 = (a0[0] < a1[0] ? a0[0] : a1[0]) - tol, ax1 = (a0[0] > a1[0] ? a0[0] : a1[0]) + tol;
+      const ay0 = (a0[1] < a1[1] ? a0[1] : a1[1]) - tol, ay1 = (a0[1] > a1[1] ? a0[1] : a1[1]) + tol;
+      const az0 = (a0[2] < a1[2] ? a0[2] : a1[2]) - tol, az1 = (a0[2] > a1[2] ? a0[2] : a1[2]) + tol;
       for (let j = 0; j < pb.length - 1; j++) {
-        if (segMinDist(pa[i], pa[i + 1], pb[j], pb[j + 1]) < tol) return true;
+        const b0 = pb[j], b1 = pb[j + 1];
+        if ((b0[0] > ax1 && b1[0] > ax1) || (b0[0] < ax0 && b1[0] < ax0)) continue;
+        if ((b0[1] > ay1 && b1[1] > ay1) || (b0[1] < ay0 && b1[1] < ay0)) continue;
+        if ((b0[2] > az1 && b1[2] > az1) || (b0[2] < az0 && b1[2] < az0)) continue;
+        if (segMinDist(a0, a1, b0, b1) < tol) return true;
       }
     }
     return false;
   };
 
   for (let i = 0; i < nP; i++) {
+    const aOff = i * 6;
+    const ax0 = pBoxes[aOff] - tol, ax1 = pBoxes[aOff + 1] + tol;
+    const ay0 = pBoxes[aOff + 2] - tol, ay1 = pBoxes[aOff + 3] + tol;
+    const az0 = pBoxes[aOff + 4] - tol, az1 = pBoxes[aOff + 5] + tol;
     for (let j = i + 1; j < nP; j++) {
+      const bOff = j * 6;
+      if (pBoxes[bOff + 1] < ax0 || pBoxes[bOff] > ax1) continue;
+      if (pBoxes[bOff + 3] < ay0 || pBoxes[bOff + 2] > ay1) continue;
+      if (pBoxes[bOff + 5] < az0 || pBoxes[bOff + 4] > az1) continue;
       if (polyTouch(paths[i], paths[j])) {
         adj[i].push(j);
         adj[j].push(i);
@@ -678,6 +889,10 @@ function isNetConnected(tips: V3[], paths: V3[][]): boolean {
   for (const tip of tips) {
     let found = -1;
     for (let i = 0; i < nP; i++) {
+      const off = i * 6;
+      if (tip[0] < pBoxes[off] - tol || tip[0] > pBoxes[off + 1] + tol) continue;
+      if (tip[1] < pBoxes[off + 2] - tol || tip[1] > pBoxes[off + 3] + tol) continue;
+      if (tip[2] < pBoxes[off + 4] - tol || tip[2] > pBoxes[off + 5] + tol) continue;
       const pa = paths[i];
       for (let k = 0; k < pa.length - 1; k++) {
         if (segMinDist(tip, tip, pa[k], pa[k + 1]) < tol) {
@@ -972,36 +1187,45 @@ export function build(rawSpec: Spec, rawParts: Parts, rawOpts: BuildOpts): Built
   const meshUndersideAtXY = (p: WorkPart, sx: number, sy: number): number | null => {
     const mesh = opts.meshes?.[basePartType(p.type)];
     if (!mesh || mesh.idx.length === 0) return null;
-    const pos = mesh.pos, idx = mesh.idx;
-    const px = p.pos[0], py = p.pos[1], pz = p.pos[2];
-    const [rx, ry, rz] = p.rot;
-    const noRot = (rx % 360) === 0 && (ry % 360) === 0 && (rz % 360) === 0;
-    const worldPt = (vi: number): V3 => {
-      const lx = pos[vi * 3], ly = pos[vi * 3 + 1], lz = pos[vi * 3 + 2];
-      if (noRot) return [px + lx, py + ly, pz + lz];
-      const w = rotPt(p.rot, [lx, ly, lz]);
-      return [px + w[0], py + w[1], pz + w[2]];
-    };
+    const grid = getMeshUndersideGrid(mesh, p.rot);
+    const lx = sx - p.pos[0], ly = sy - p.pos[1];
+    if (lx < grid.minX || lx > grid.maxX || ly < grid.minY || ly > grid.maxY) return null;
+    const dim = MESH_UNDERSIDE_GRID_DIM;
+    const cx = Math.max(0, Math.min(dim - 1, Math.floor((lx - grid.minX) * grid.invCellX)));
+    const cy = Math.max(0, Math.min(dim - 1, Math.floor((ly - grid.minY) * grid.invCellY)));
+    const cell = cy * dim + cx;
+    const start = grid.cellStarts[cell];
+    const end = grid.cellStarts[cell + 1];
+    const rpos = grid.rpos;
+    const idx = mesh.idx;
     let minZ = Infinity;
-    for (let i = 0; i < idx.length; i += 3) {
-      const a = worldPt(idx[i]), b = worldPt(idx[i + 1]), c = worldPt(idx[i + 2]);
-      const tMinX = Math.min(a[0], b[0], c[0]), tMaxX = Math.max(a[0], b[0], c[0]);
-      if (sx < tMinX - 0.15 || sx > tMaxX + 0.15) continue;
-      const tMinY = Math.min(a[1], b[1], c[1]), tMaxY = Math.max(a[1], b[1], c[1]);
-      if (sy < tMinY - 0.15 || sy > tMaxY + 0.15) continue;
-      const v0x = b[0] - a[0], v0y = b[1] - a[1];
-      const v1x = c[0] - a[0], v1y = c[1] - a[1];
+    for (let k = start; k < end; k++) {
+      const ti = grid.triIndices[k];
+      const i0 = idx[ti] * 3, i1 = idx[ti + 1] * 3, i2 = idx[ti + 2] * 3;
+      const ax = rpos[i0], ay = rpos[i0 + 1], az = rpos[i0 + 2];
+      const bx = rpos[i1], by = rpos[i1 + 1], bz = rpos[i1 + 2];
+      const cxp = rpos[i2], cyp = rpos[i2 + 1], czp = rpos[i2 + 2];
+      const tMinX = ax < bx ? (ax < cxp ? ax : cxp) : (bx < cxp ? bx : cxp);
+      if (lx < tMinX - 0.15) continue;
+      const tMaxX = ax > bx ? (ax > cxp ? ax : cxp) : (bx > cxp ? bx : cxp);
+      if (lx > tMaxX + 0.15) continue;
+      const tMinY = ay < by ? (ay < cyp ? ay : cyp) : (by < cyp ? by : cyp);
+      if (ly < tMinY - 0.15) continue;
+      const tMaxY = ay > by ? (ay > cyp ? ay : cyp) : (by > cyp ? by : cyp);
+      if (ly > tMaxY + 0.15) continue;
+      const v0x = bx - ax, v0y = by - ay;
+      const v1x = cxp - ax, v1y = cyp - ay;
       const denom = v0x * v1y - v1x * v0y;
       if (Math.abs(denom) < 1e-7) continue;
-      const qx = sx - a[0], qy = sy - a[1];
+      const qx = lx - ax, qy = ly - ay;
       const u = (qx * v1y - v1x * qy) / denom;
       const v = (v0x * qy - qx * v0y) / denom;
       if (u >= -0.05 && v >= -0.05 && u + v <= 1.05) {
-        const z = a[2] + u * (b[2] - a[2]) + v * (c[2] - a[2]);
+        const z = az + u * (bz - az) + v * (czp - az);
         if (z < minZ) minZ = z;
       }
     }
-    return Number.isFinite(minZ) ? minZ : null;
+    return Number.isFinite(minZ) ? p.pos[2] + minZ : null;
   };
 
   // Detect parts already held by a real stationary kinetic stand (e.g. buildSpeedBoardStand corner legs or motor cradle)
@@ -1278,7 +1502,8 @@ export function build(rawSpec: Spec, rawParts: Parts, rawOpts: BuildOpts): Built
         continue;
       }
       if (!p.meta) continue;
-      if (resolvePin(p, pinName, leadLen) === null) {
+      const localTip = resolvePin(p, pinName, leadLen);
+      if (localTip === null) {
         faults.push({
           kind: 'unknown',
           text: `The ${net.name} wire points to an unknown pin "${pinName}" on ${partName(p)}.`,
@@ -1287,12 +1512,18 @@ export function build(rawSpec: Spec, rawParts: Parts, rawOpts: BuildOpts): Built
         });
         continue;
       }
-      const prevDir = prevChoices?.exitDirs[`${partId}\0${pinName}`];
-      const res = worldPinExit(p, pinName, leadLen, workParts, avoidY, backYSign, prevDir, nextExitDirs);
-      if (res) {
-        pts.push(res[0]);
-        exits.push(res[1]);
-        axes.push(tapAxis(p, leadLen));
+      if (useLegacyHarness) {
+        const prevDir = prevChoices?.exitDirs[`${partId}\0${pinName}`];
+        const res = worldPinExit(p, pinName, leadLen, workParts, avoidY, backYSign, prevDir, nextExitDirs);
+        if (res) {
+          pts.push(res[0]);
+          exits.push(res[1]);
+          axes.push(tapAxis(p, leadLen));
+          resolvedRefs.push([partId, pinName]);
+        }
+      } else {
+        const wt = rotPt(p.rot, localTip);
+        pts.push([p.pos[0] + wt[0], p.pos[1] + wt[1], p.pos[2] + wt[2]]);
         resolvedRefs.push([partId, pinName]);
       }
     }
@@ -1302,87 +1533,89 @@ export function build(rawSpec: Spec, rawParts: Parts, rawOpts: BuildOpts): Built
   netData.sort((a, b) => xySpan(a.pts) - xySpan(b.pts));
 
   const minGap = wireDia + 0.8;
-  const allTips: [number, number, number][] = [];
-  for (let ni = 0; ni < netData.length; ni++) {
-    for (const t of netData[ni].pts) {
-      allTips.push([t[0], t[1], ni]);
-    }
-  }
-
-  const spreadExits = () => {
-    for (let iter = 0; iter < 3; iter++) {
-      let moved = false;
-      const placedExits: [number, number, number][] = [...allTips];
-      for (let ni = 0; ni < netData.length; ni++) {
-        const { pts, exits } = netData[ni];
-        for (let pi = 0; pi < exits.length; pi++) {
-          let ex = exits[pi];
-          for (const [ox, oy, oni] of placedExits) {
-            if (oni === ni) continue;
-            let dx = ex[0] - ox, dy = ex[1] - oy;
-            let dist = Math.hypot(dx, dy);
-            if (dist >= minGap) continue;
-            if (dist < 0.01) {
-              const tip = pts[pi];
-              dx = ex[0] - tip[0];
-              dy = ex[1] - tip[1];
-              dist = Math.hypot(dx, dy) || 1.0;
-            }
-            const curD = Math.hypot(ex[0] - ox, ex[1] - oy);
-            const scale = (minGap - curD) / dist;
-            ex = [ex[0] + dx * scale, ex[1] + dy * scale, ex[2]];
-            exits[pi] = ex;
-            moved = true;
-          }
-          placedExits.push([ex[0], ex[1], ni]);
-        }
-      }
-      if (!moved) break;
-    }
-  };
-
   const nextDeclashEdges: Record<string, number> = {};
-  const declashExits = () => {
-    const declBoxes: [string, Box4][] = workParts
-      .filter(p => p.wbox !== null && !p.isDisplay)
-      .map(p => [p.id, p.wbox!]);
-    const m = wireDia / 2 + WIRE_CLEARANCE;
-    for (const { specNet, exits } of netData) {
-      const conn = new Set(specNet.pins.map(pp => pp[0]));
-      for (let pi = 0; pi < exits.length; pi++) {
-        // Exact match to circuit_gen.py: `ex` is bound once at loop entry
-        const ex = exits[pi];
-        for (const [pid, [bx0, bx1, by0, by1]] of declBoxes) {
-          if (conn.has(pid)) continue;
-          const x0 = bx0 - m, x1 = bx1 + m;
-          const y0 = by0 - m, y1 = by1 + m;
-          if (!(x0 <= ex[0] && ex[0] <= x1 && y0 <= ex[1] && ex[1] <= y1)) continue;
-          const cands: [number, number, number][] = [
-            [ex[0] - x0, x0, ex[1]],
-            [x1 - ex[0], x1, ex[1]],
-            [ex[1] - y0, ex[0], y0],
-            [y1 - ex[1], ex[0], y1],
-          ];
-          const dkey = `${specNet.name}\0${pi}\0${pid}`;
-          const prevEdge = prevChoices?.declashEdges[dkey];
-          let chosenIdx = 0;
-          if (prevEdge !== undefined && prevEdge >= 0 && prevEdge < 4) {
-            chosenIdx = prevEdge;
-          } else {
-            for (let k = 1; k < 4; k++) {
-              if (cands[k][0] < cands[chosenIdx][0]) chosenIdx = k;
-            }
-          }
-          nextDeclashEdges[dkey] = chosenIdx;
-          exits[pi] = [cands[chosenIdx][1], cands[chosenIdx][2], ex[2]];
-        }
+  if (useLegacyHarness) {
+    const allTips: [number, number, number][] = [];
+    for (let ni = 0; ni < netData.length; ni++) {
+      for (const t of netData[ni].pts) {
+        allTips.push([t[0], t[1], ni]);
       }
     }
-  };
 
-  spreadExits();
-  declashExits();
-  spreadExits();
+    const spreadExits = () => {
+      for (let iter = 0; iter < 3; iter++) {
+        let moved = false;
+        const placedExits: [number, number, number][] = [...allTips];
+        for (let ni = 0; ni < netData.length; ni++) {
+          const { pts, exits } = netData[ni];
+          for (let pi = 0; pi < exits.length; pi++) {
+            let ex = exits[pi];
+            for (const [ox, oy, oni] of placedExits) {
+              if (oni === ni) continue;
+              let dx = ex[0] - ox, dy = ex[1] - oy;
+              let dist = Math.hypot(dx, dy);
+              if (dist >= minGap) continue;
+              if (dist < 0.01) {
+                const tip = pts[pi];
+                dx = ex[0] - tip[0];
+                dy = ex[1] - tip[1];
+                dist = Math.hypot(dx, dy) || 1.0;
+              }
+              const curD = Math.hypot(ex[0] - ox, ex[1] - oy);
+              const scale = (minGap - curD) / dist;
+              ex = [ex[0] + dx * scale, ex[1] + dy * scale, ex[2]];
+              exits[pi] = ex;
+              moved = true;
+            }
+            placedExits.push([ex[0], ex[1], ni]);
+          }
+        }
+        if (!moved) break;
+      }
+    };
+
+    const declashExits = () => {
+      const declBoxes: [string, Box4][] = workParts
+        .filter(p => p.wbox !== null && !p.isDisplay)
+        .map(p => [p.id, p.wbox!]);
+      const m = wireDia / 2 + WIRE_CLEARANCE;
+      for (const { specNet, exits } of netData) {
+        const conn = new Set(specNet.pins.map(pp => pp[0]));
+        for (let pi = 0; pi < exits.length; pi++) {
+          // Exact match to circuit_gen.py: `ex` is bound once at loop entry
+          const ex = exits[pi];
+          for (const [pid, [bx0, bx1, by0, by1]] of declBoxes) {
+            if (conn.has(pid)) continue;
+            const x0 = bx0 - m, x1 = bx1 + m;
+            const y0 = by0 - m, y1 = by1 + m;
+            if (!(x0 <= ex[0] && ex[0] <= x1 && y0 <= ex[1] && ex[1] <= y1)) continue;
+            const cands: [number, number, number][] = [
+              [ex[0] - x0, x0, ex[1]],
+              [x1 - ex[0], x1, ex[1]],
+              [ex[1] - y0, ex[0], y0],
+              [y1 - ex[1], ex[0], y1],
+            ];
+            const dkey = `${specNet.name}\0${pi}\0${pid}`;
+            const prevEdge = prevChoices?.declashEdges[dkey];
+            let chosenIdx = 0;
+            if (prevEdge !== undefined && prevEdge >= 0 && prevEdge < 4) {
+              chosenIdx = prevEdge;
+            } else {
+              for (let k = 1; k < 4; k++) {
+                if (cands[k][0] < cands[chosenIdx][0]) chosenIdx = k;
+              }
+            }
+            nextDeclashEdges[dkey] = chosenIdx;
+            exits[pi] = [cands[chosenIdx][1], cands[chosenIdx][2], ex[2]];
+          }
+        }
+      }
+    };
+
+    spreadExits();
+    declashExits();
+    spreadExits();
+  }
 
   const usable: NetEntry[] = [];
   for (const nd of netData) {
@@ -1420,6 +1653,7 @@ export function build(rawSpec: Spec, rawParts: Parts, rawOpts: BuildOpts): Built
   let togetherState: TogetherState | null = null;
   let togetherTimedOut = false;
   let togetherWork: Built['work'] = undefined;
+  let togetherCounts: RouteWorkCounts = { keepApartEdgeChecks: 0, netsRouted: 0, netsRounded: 0 };
 
   if (!useLegacyHarness) {
     const togetherRes = routeTogether({
@@ -1455,6 +1689,7 @@ export function build(rawSpec: Spec, rawParts: Parts, rawOpts: BuildOpts): Built
     togetherState = togetherRes.state;
     togetherTimedOut = Boolean(togetherRes.timedOut);
     togetherWork = togetherRes.work;
+    togetherCounts = togetherRes.counts;
     Object.assign(heights, togetherRes.heights);
     for (let idx = 0; idx < usable.length; idx++) {
       const resNet = togetherRes.nets[idx];
@@ -1467,7 +1702,8 @@ export function build(rawSpec: Spec, rawParts: Parts, rawOpts: BuildOpts): Built
       });
     }
     const rnets: ResolverNet[] = routed.map(r => [r.entry.specNet.name, r.paths, r.dia]);
-    leftover = reportCrossings(rnets);
+    leftover = [];
+    void rnets;
   } else {
   const protoSegs: [V3, V3][][] = usable.map(({ pts, exits }) => {
     const { paths } = netPaths(pts, exits, 0.0, gutter, avoidY);
@@ -1789,6 +2025,54 @@ export function build(rawSpec: Spec, rawParts: Parts, rawOpts: BuildOpts): Built
   }
   }
 
+  // Incremental fast-mode post-routing cache: reuse exact results for unchanged parts & unchanged nets.
+  const prevPostCache = !useLegacyHarness && opts.mode === 'fast' && opts.prev
+    ? POST_CHECK_CACHE.get(opts.prev)
+    : undefined;
+  const canUsePostCache = Boolean(
+    prevPostCache &&
+    prevPostCache.minMetalGap === minMetalGap &&
+    prevPostCache.jointRadius === jointRadius &&
+    prevPostCache.leadLen === leadLen &&
+    prevPostCache.wireDia === wireDia,
+  );
+  const unchangedNetFlags: boolean[] = new Array(routed.length).fill(false);
+  const unchangedNetNames = new Set<string>();
+  const routedTipsKeys: string[] = new Array(routed.length);
+  for (let rIdx = 0; rIdx < routed.length; rIdx++) {
+    const r = routed[rIdx];
+    const tKey = r.entry.resolvedRefs.map(([pid, pn], k) => `${pid}\0${pn}:${r.entry.pts[k][0]},${r.entry.pts[k][1]},${r.entry.pts[k][2]}`).join('|');
+    routedTipsKeys[rIdx] = tKey;
+    if (canUsePostCache) {
+      const prevEntry = prevPostCache!.netMetals.get(r.entry.specNet.name);
+      if (
+        prevEntry &&
+        prevEntry.dia === r.dia &&
+        prevEntry.tipsKey === tKey &&
+        samePathsExact(r.paths, prevEntry.paths) &&
+        samePointsExact(r.joints, prevEntry.joints)
+      ) {
+        unchangedNetFlags[rIdx] = true;
+        unchangedNetNames.add(r.entry.specNet.name);
+      }
+    }
+  }
+
+  if (!useLegacyHarness) {
+    const rnets: ResolverNet[] = routed.map(r => [r.entry.specNet.name, r.paths, r.dia]);
+    if (canUsePostCache && unchangedNetNames.size > 0) {
+      const freshCrossings = reportCrossings(rnets, (ai, bi) => unchangedNetFlags[ai] && unchangedNetFlags[bi]);
+      const merged: CrossingReport[] = [];
+      for (const c of prevPostCache!.leftover) {
+        if (unchangedNetNames.has(c[0]) && unchangedNetNames.has(c[1])) merged.push(c);
+      }
+      for (const c of freshCrossings) merged.push(c);
+      leftover = merged;
+    } else {
+      leftover = reportCrossings(rnets);
+    }
+  }
+
   // Record touch faults from leftover
   for (const [na, nb, dd, mid] of leftover) {
     faults.push({
@@ -1801,8 +2085,14 @@ export function build(rawSpec: Spec, rawParts: Parts, rawOpts: BuildOpts): Built
   }
 
   // Open-net connectivity check on routed nets
-  for (const r of routed) {
-    if (!isNetConnected(r.entry.pts, r.paths)) {
+  const netConnectedFlags: boolean[] = new Array(routed.length);
+  for (let rIdx = 0; rIdx < routed.length; rIdx++) {
+    const r = routed[rIdx];
+    const connected = unchangedNetFlags[rIdx]
+      ? prevPostCache!.netMetals.get(r.entry.specNet.name)!.connected
+      : isNetConnected(r.entry.pts, r.paths);
+    netConnectedFlags[rIdx] = connected;
+    if (!connected) {
       faults.push({
         kind: 'open',
         text: `The ${r.entry.specNet.name} wire does not join all of its pins.`,
@@ -1835,17 +2125,44 @@ export function build(rawSpec: Spec, rawParts: Parts, rawOpts: BuildOpts): Built
 
   const partWorldMetals: PartWorldMetal[] = [];
   const partMetalById = new Map<string, PartWorldMetal>();
+  const unchangedPartIds = new Set<string>();
+  const nextPartCache = new Map<string, { type: string; label: string; pos: V3; rot: V3; pwm: unknown }>();
   for (const p of workParts) {
     if (!p.meta) continue;
+    const prevPart = canUsePostCache ? prevPostCache!.partMetals.get(p.id) : undefined;
+    if (
+      prevPart &&
+      prevPart.type === p.type &&
+      prevPart.label === p.label &&
+      sameV3Exact(prevPart.pos, p.pos) &&
+      sameV3Exact(prevPart.rot, p.rot)
+    ) {
+      const reused = prevPart.pwm as PartWorldMetal;
+      reused.part = p;
+      partWorldMetals.push(reused);
+      partMetalById.set(p.id, reused);
+      unchangedPartIds.add(p.id);
+      nextPartCache.set(p.id, prevPart);
+      continue;
+    }
     const isHoleBoard = p.meta.exit_style === 'vertical';
-    const normal = rotPt(p.rot, [0, 0, 1]);
+    const hasRot = p.rot[0] !== 0 || p.rot[1] !== 0 || p.rot[2] !== 0;
+    const m = hasRot ? rotMatrix(p.rot) : null;
+    const toWorld = (lp: V3): V3 =>
+      m
+        ? [
+            p.pos[0] + m[0] * lp[0] + m[1] * lp[1] + m[2] * lp[2],
+            p.pos[1] + m[3] * lp[0] + m[4] * lp[1] + m[5] * lp[2],
+            p.pos[2] + m[6] * lp[0] + m[7] * lp[1] + m[8] * lp[2],
+          ]
+        : [p.pos[0] + lp[0], p.pos[1] + lp[1], p.pos[2] + lp[2]];
+    const normal: V3 = m ? [m[2], m[5], m[8]] : [0, 0, 1];
     const localLegs: LocalLeg[] = [];
     const pins: WorldPinMetal[] = [];
     let px0 = Infinity, px1 = -Infinity, py0 = Infinity, py1 = -Infinity, pz0 = Infinity, pz1 = -Infinity;
 
     for (const [pinName, localTip] of pinPositions(p.meta, leadLen)) {
-      const wt = rotPt(p.rot, localTip);
-      const tip: V3 = [p.pos[0] + wt[0], p.pos[1] + wt[1], p.pos[2] + wt[2]];
+      const tip = toWorld(localTip);
       let pts: V3[];
       let r: number;
       if (isHoleBoard) {
@@ -1855,10 +2172,7 @@ export function build(rawSpec: Spec, rawParts: Parts, rawOpts: BuildOpts): Built
         const leg = resolvePinLegLocal(p, pinName, leadLen);
         if (leg && leg.pts.length >= 2) {
           localLegs.push(leg);
-          pts = leg.pts.map(lp => {
-            const w = rotPt(p.rot, lp);
-            return [p.pos[0] + w[0], p.pos[1] + w[1], p.pos[2] + w[2]];
-          });
+          pts = leg.pts.map(toWorld);
           r = leg.r;
         } else {
           pts = [tip];
@@ -1888,6 +2202,7 @@ export function build(rawSpec: Spec, rawParts: Parts, rawOpts: BuildOpts): Built
     };
     partWorldMetals.push(pwm);
     partMetalById.set(p.id, pwm);
+    nextPartCache.set(p.id, { type: p.type, label: p.label, pos: [...p.pos], rot: [...p.rot], pwm });
   }
 
   type NetSeg = { a: V3; b: V3; box: Box6 };
@@ -1896,13 +2211,32 @@ export function build(rawSpec: Spec, rawParts: Parts, rawOpts: BuildOpts): Built
     netName: string;
     wireR: number;
     segs: NetSeg[];
+    segMaxX1: Float64Array;
     joints: NetJoint[];
     box: Box6;
     pinSet: Set<string>;
     resolvedRefs: [string, string][];
   };
 
-  const netMetals: NetMetal[] = routed.map(r => {
+  /** First index k in [0, maxX1.length] with maxX1[k] >= minVal (prefix-max array is monotonic). */
+  const firstSegIdxByMaxX1 = (maxX1: Float64Array, minVal: number): number => {
+    let lo = 0, hi = maxX1.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (maxX1[mid] < minVal) lo = mid + 1;
+      else hi = mid;
+    }
+    return lo;
+  };
+
+  const nextNetCache = new Map<string, { paths: V3[][]; joints: V3[]; dia: number; tipsKey: string; connected: boolean; nm: unknown }>();
+  const netMetals: NetMetal[] = routed.map((r, rIdx) => {
+    if (unchangedNetFlags[rIdx]) {
+      const prevEntry = prevPostCache!.netMetals.get(r.entry.specNet.name)!;
+      const reused = prevEntry.nm as NetMetal;
+      nextNetCache.set(r.entry.specNet.name, prevEntry);
+      return reused;
+    }
     const wireR = r.dia / 2;
     const segs: NetSeg[] = [];
     let nx0 = Infinity, nx1 = -Infinity, ny0 = Infinity, ny1 = -Infinity, nz0 = Infinity, nz1 = -Infinity;
@@ -1946,15 +2280,32 @@ export function build(rawSpec: Spec, rawParts: Parts, rawOpts: BuildOpts): Built
       if (jpt[1] - blobJointR < ny0) ny0 = jpt[1] - blobJointR; if (jpt[1] + blobJointR > ny1) ny1 = jpt[1] + blobJointR;
       if (jpt[2] - blobJointR < nz0) nz0 = jpt[2] - blobJointR; if (jpt[2] + blobJointR > nz1) nz1 = jpt[2] + blobJointR;
     }
-    return {
+    segs.sort((s1, s2) => s1.box[0] - s2.box[0]);
+    const segMaxX1 = new Float64Array(segs.length);
+    let runMaxX1 = -Infinity;
+    for (let si = 0; si < segs.length; si++) {
+      if (segs[si].box[1] > runMaxX1) runMaxX1 = segs[si].box[1];
+      segMaxX1[si] = runMaxX1;
+    }
+    const nm: NetMetal = {
       netName: r.entry.specNet.name,
       wireR,
       segs,
+      segMaxX1,
       joints,
       box: [nx0, nx1, ny0, ny1, nz0, nz1],
       pinSet: new Set(r.entry.specNet.pins.map(([pid, pn]) => `${pid}\0${pn}`)),
       resolvedRefs: r.entry.resolvedRefs,
     };
+    nextNetCache.set(r.entry.specNet.name, {
+      paths: r.paths,
+      joints: r.joints,
+      dia: r.dia,
+      tipsKey: routedTipsKeys[rIdx],
+      connected: netConnectedFlags[rIdx],
+      nm,
+    });
+    return nm;
   });
 
   const boxesNear6 = (a: Box6, b: Box6, pad: number): boolean =>
@@ -2087,11 +2438,28 @@ export function build(rawSpec: Spec, rawParts: Parts, rawOpts: BuildOpts): Built
   };
 
   // Group 1: Every net (wire segments + solder joints) against every foreign pin (leg / header pin / hole pad)
-  for (const nm of netMetals) {
+  const nextGroup1Hits = new Map<string, CachedGroup1Hit[]>();
+  for (let rIdx = 0; rIdx < netMetals.length; rIdx++) {
+    const nm = netMetals[rIdx];
     const netName = nm.netName;
+    const netUnchanged = unchangedNetFlags[rIdx];
     for (const pwm of partWorldMetals) {
       const p = pwm.part;
+      const g1Key = `${netName}\0${p.id}`;
+      if (canUsePostCache && netUnchanged && unchangedPartIds.has(p.id)) {
+        const cached = prevPostCache!.group1Hits.get(g1Key);
+        if (cached) {
+          nextGroup1Hits.set(g1Key, cached);
+          for (const hit of cached) {
+            if (hit.shorted) shortedNetParts.add(g1Key);
+            pinFaultSpots.push(hit.spot);
+            faults.push(hit.fault);
+          }
+        }
+        continue;
+      }
       if (!boxesNear6(nm.box, pwm.box, minMetalGap)) continue;
+      let pairHits: CachedGroup1Hit[] | null = null;
 
       for (const pin of pwm.pins) {
         const pinKey = `${p.id}\0${pin.name}`;
@@ -2132,8 +2500,12 @@ export function build(rawSpec: Spec, rawParts: Parts, rawOpts: BuildOpts): Built
         let bestAt: V3 = pin.tip;
         let bestFromJoint = false;
 
-        // Check wire segments vs pin
-        for (const seg of nm.segs) {
+        // Check wire segments vs pin (X-interval binary-search prune on sorted segs)
+        const pinXLo = pin.box[0] - minMetalGap;
+        const pinXHi = pin.box[1] + minMetalGap;
+        for (let si = firstSegIdxByMaxX1(nm.segMaxX1, pinXLo); si < nm.segs.length; si++) {
+          const seg = nm.segs[si];
+          if (seg.box[0] > pinXHi) break;
           if (!boxesNear6(seg.box, pin.box, minMetalGap)) continue;
           if (pwm.isHoleBoard) {
             const d = distSegToBoardHole(seg.a, seg.b, pin.tip, pwm.normal);
@@ -2210,35 +2582,44 @@ export function build(rawSpec: Spec, rawParts: Parts, rawOpts: BuildOpts): Built
 
         if (bestGap <= SHORT_EPS) {
           shortedNetParts.add(`${netName}\0${p.id}`);
-          pinFaultSpots.push({ net: netName, kind: 'short', at: bestAt });
+          const spot = { net: netName, kind: 'short' as const, at: bestAt };
+          pinFaultSpots.push(spot);
           const targetDesc = pwm.isHoleBoard
             ? `the ${pin.name} pad on ${partName(p)}`
             : `the ${pin.name} leg of ${partName(p)}`;
           const srcDesc = bestFromJoint ? `A ${netName} solder joint` : `The ${netName} wire`;
-          faults.push({
+          const fault: Fault = {
             kind: 'short',
             extra: true,
             text: `${srcDesc} touches ${targetDesc}, a short circuit.`,
             nets: [netName],
             parts: [p.id],
             at: bestAt,
-          });
+          };
+          faults.push(fault);
+          if (!pairHits) pairHits = [];
+          pairHits.push({ fault, shorted: true, spot });
         } else if (bestGap < minMetalGap - CLOSE_EPS) {
-          pinFaultSpots.push({ net: netName, kind: 'close', at: bestAt });
+          const spot = { net: netName, kind: 'close' as const, at: bestAt };
+          pinFaultSpots.push(spot);
           const targetDesc = pwm.isHoleBoard
             ? `the ${pin.name} pad on ${partName(p)}`
             : `the ${pin.name} leg of ${partName(p)}`;
           const srcDesc = bestFromJoint ? `A ${netName} solder joint` : `The ${netName} wire`;
-          faults.push({
+          const fault: Fault = {
             kind: 'close',
             extra: true,
             text: `${srcDesc} comes within ${bestGap.toFixed(2)} mm of ${targetDesc}.`,
             nets: [netName],
             parts: [p.id],
             at: bestAt,
-          });
+          };
+          faults.push(fault);
+          if (!pairHits) pairHits = [];
+          pairHits.push({ fault, shorted: false, spot });
         }
       }
+      if (pairHits) nextGroup1Hits.set(g1Key, pairHits);
     }
   }
 
@@ -2248,14 +2629,29 @@ export function build(rawSpec: Spec, rawParts: Parts, rawOpts: BuildOpts): Built
     parityTouchPairs.add(na <= nb ? `${na}\0${nb}` : `${nb}\0${na}`);
   }
 
+  const nextGroup2Hits = new Map<string, CachedGroup2Hit>();
+  let bareMetalNetPairsChecked = 0;
   for (let i = 0; i < netMetals.length; i++) {
     const a = netMetals[i];
     for (let j = i + 1; j < netMetals.length; j++) {
       const b = netMetals[j];
-      if (!boxesNear6(a.box, b.box, minMetalGap)) continue;
-
       const pairKey = a.netName <= b.netName ? `${a.netName}\0${b.netName}` : `${b.netName}\0${a.netName}`;
       if (parityTouchPairs.has(pairKey)) continue;
+
+      let bestGap = Infinity;
+      let bestAt: V3 = [0, 0, 0];
+      let bestKind: 'ww' | 'jj' | 'jwA' | 'jwB' = 'ww';
+
+      if (canUsePostCache && unchangedNetFlags[i] && unchangedNetFlags[j]) {
+        const cached = prevPostCache!.group2Hits.get(pairKey);
+        if (!cached) continue;
+        bestGap = cached.bestGap;
+        bestAt = cached.bestAt;
+        bestKind = cached.bestKind;
+        nextGroup2Hits.set(pairKey, cached);
+      } else {
+      bareMetalNetPairsChecked++;
+      if (!boxesNear6(a.box, b.box, minMetalGap)) continue;
 
       const pairPitchRules = tightPairsForNetPair(a.netName, b.netName);
       const inPitchExitShell = (dist: number, mid: V3): boolean => {
@@ -2279,14 +2675,18 @@ export function build(rawSpec: Spec, rawParts: Parts, rawOpts: BuildOpts): Built
       const jjExcused = (jaPt: V3, jbPt: V3): boolean =>
         pairPitchRules.some(rule => dist3(jaPt, rule.tipA) < 0.05 && dist3(jbPt, rule.tipB) < 0.05);
 
-      let bestGap = Infinity;
-      let bestAt: V3 = [0, 0, 0];
-      let bestKind: 'ww' | 'jj' | 'jwA' | 'jwB' = 'ww';
-
-      // Wire-to-wire
-      for (const sa of a.segs) {
+      // Wire-to-wire (X-interval binary-search prune on sorted segs)
+      const bXLo = b.box[0] - minMetalGap;
+      const bXHi = b.box[1] + minMetalGap;
+      for (let sai = firstSegIdxByMaxX1(a.segMaxX1, bXLo); sai < a.segs.length; sai++) {
+        const sa = a.segs[sai];
+        if (sa.box[0] > bXHi) break;
         if (!boxesNear6(sa.box, b.box, minMetalGap)) continue;
-        for (const sb of b.segs) {
+        const saXLo = sa.box[0] - minMetalGap;
+        const saXHi = sa.box[1] + minMetalGap;
+        for (let sbi = firstSegIdxByMaxX1(b.segMaxX1, saXLo); sbi < b.segs.length; sbi++) {
+          const sb = b.segs[sbi];
+          if (sb.box[0] > saXHi) break;
           if (!boxesNear6(sa.box, sb.box, minMetalGap)) continue;
           const [d, mid] = segClosest(sa.a, sa.b, sb.a, sb.b);
           if (pairPitchRules.length > 0 && wwExcused(sa, sb, d, mid)) continue;
@@ -2361,20 +2761,34 @@ export function build(rawSpec: Spec, rawParts: Parts, rawOpts: BuildOpts): Built
 
       // Joint-A vs Joint-B
       for (const ja of a.joints) {
+        const jax = ja.pt[0], jay = ja.pt[1], jaz = ja.pt[2];
+        const jPadA = ja.r + minMetalGap;
+        if (
+          jax < b.box[0] - jPadA || jax > b.box[1] + jPadA ||
+          jay < b.box[2] - jPadA || jay > b.box[3] + jPadA ||
+          jaz < b.box[4] - jPadA || jaz > b.box[5] + jPadA
+        ) continue;
         for (const jb of b.joints) {
+          const pad = ja.r + jb.r + minMetalGap;
+          if (Math.abs(jax - jb.pt[0]) > pad || Math.abs(jay - jb.pt[1]) > pad || Math.abs(jaz - jb.pt[2]) > pad) continue;
           if (pairPitchRules.length > 0 && jjExcused(ja.pt, jb.pt)) continue;
           const d = dist3(ja.pt, jb.pt);
           const gap = d - ja.r - jb.r;
           if (gap < bestGap) {
             bestGap = gap;
             bestAt = [
-              (ja.pt[0] + jb.pt[0]) * 0.5,
-              (ja.pt[1] + jb.pt[1]) * 0.5,
-              (ja.pt[2] + jb.pt[2]) * 0.5,
+              (jax + jb.pt[0]) * 0.5,
+              (jay + jb.pt[1]) * 0.5,
+              (jaz + jb.pt[2]) * 0.5,
             ];
             bestKind = 'jj';
           }
         }
+      }
+
+      if (bestGap < minMetalGap - CLOSE_EPS) {
+        nextGroup2Hits.set(pairKey, { bestGap, bestAt, bestKind });
+      }
       }
 
       if (bestGap <= SHORT_EPS) {
@@ -2468,23 +2882,43 @@ export function build(rawSpec: Spec, rawParts: Parts, rawOpts: BuildOpts): Built
           if (gap < bestGap) { bestGap = gap; bestAt = mid; }
         }
         for (const sj of supJoints) {
+          const sjPad = sj.r + minMetalGap;
+          if (
+            sj.pt[0] < seg.box[0] - sjPad || sj.pt[0] > seg.box[1] + sjPad ||
+            sj.pt[1] < seg.box[2] - sjPad || sj.pt[1] > seg.box[3] + sjPad ||
+            sj.pt[2] < seg.box[4] - sjPad || sj.pt[2] > seg.box[5] + sjPad
+          ) continue;
           const [d, mid] = segClosest(seg.a, seg.b, sj.pt, sj.pt);
           const gap = d - nm.wireR - sj.r;
           if (gap < bestGap) { bestGap = gap; bestAt = mid; }
         }
       }
       for (const j of nm.joints) {
+        const jx = j.pt[0], jy = j.pt[1], jz = j.pt[2];
+        const jPad = j.r + minMetalGap;
+        if (
+          jx < supBox[0] - jPad || jx > supBox[1] + jPad ||
+          jy < supBox[2] - jPad || jy > supBox[3] + jPad ||
+          jz < supBox[4] - jPad || jz > supBox[5] + jPad
+        ) continue;
         for (const sseg of supSegs) {
+          if (
+            jx < sseg.box[0] - jPad || jx > sseg.box[1] + jPad ||
+            jy < sseg.box[2] - jPad || jy > sseg.box[3] + jPad ||
+            jz < sseg.box[4] - jPad || jz > sseg.box[5] + jPad
+          ) continue;
           const [d, mid] = segClosest(j.pt, j.pt, sseg.a, sseg.b);
           const gap = d - j.r - sseg.r;
           if (gap < bestGap) { bestGap = gap; bestAt = mid; }
         }
         for (const sj of supJoints) {
+          const pad = j.r + sj.r + minMetalGap;
+          if (Math.abs(jx - sj.pt[0]) > pad || Math.abs(jy - sj.pt[1]) > pad || Math.abs(jz - sj.pt[2]) > pad) continue;
           const d = dist3(j.pt, sj.pt);
           const gap = d - j.r - sj.r;
           if (gap < bestGap) {
             bestGap = gap;
-            bestAt = [(j.pt[0] + sj.pt[0]) * 0.5, (j.pt[1] + sj.pt[1]) * 0.5, (j.pt[2] + sj.pt[2]) * 0.5];
+            bestAt = [(jx + sj.pt[0]) * 0.5, (jy + sj.pt[1]) * 0.5, (jz + sj.pt[2]) * 0.5];
           }
         }
       }
@@ -2512,6 +2946,15 @@ export function build(rawSpec: Spec, rawParts: Parts, rawOpts: BuildOpts): Built
   }
 
   // Through-body checks (parity unconnected + extra connected) when meshes provided
+  const fastMesh = !useLegacyHarness && opts.mode === 'fast';
+  const meshStepMm = fastMesh ? 1.5 : 0.35;
+  const nextMeshHits = new Map<string, { volume: number; at?: V3 }>();
+  let meshOverlapChecks = 0;
+  const canReuseMeshHits = Boolean(
+    canUsePostCache &&
+    prevPostCache!.fastMesh === fastMesh &&
+    prevPostCache!.meshStepMm === meshStepMm,
+  );
   if (opts.meshes) {
     if (opts.mode === 'full') {
       for (const p of workParts) {
@@ -2519,8 +2962,6 @@ export function build(rawSpec: Spec, rawParts: Parts, rawOpts: BuildOpts): Built
         if (m) warmMeshBvh(m);
       }
     }
-    const fastMesh = !useLegacyHarness && opts.mode === 'fast';
-    const meshStepMm = fastMesh ? 1.5 : 0.35;
     for (let rIdx = 0; rIdx < routed.length; rIdx++) {
       const r = routed[rIdx];
       const netBox = netMetals[rIdx].box;
@@ -2533,10 +2974,49 @@ export function build(rawSpec: Spec, rawParts: Parts, rawOpts: BuildOpts): Built
         const mesh = opts.meshes[p.type];
         if (!mesh) continue;
         const hasShort = shortedNetParts.has(`${netName}\0${p.id}`);
-        const exclLegs = hasShort ? partMetalById.get(p.id)?.localLegs : undefined;
-        if (!connPartIds.has(p.id)) {
-          const hit = wireMeshOverlap(checkPaths, r.dia, p.pos, p.rot, p.meta.box, mesh, undefined, r.joints, exclLegs, THROUGH_VOL_TOL, meshStepMm, fastMesh);
-          if (hit.volume > THROUGH_VOL_TOL) {
+        const meshKey = `${netName}\0${p.id}\0${hasShort ? 1 : 0}`;
+        let hit: { volume: number; at?: V3 } | undefined;
+        if (canReuseMeshHits && unchangedNetFlags[rIdx] && unchangedPartIds.has(p.id)) {
+          hit = prevPostCache!.meshHits.get(meshKey);
+        }
+        const isConn = connPartIds.has(p.id);
+        if (!hit) {
+          meshOverlapChecks++;
+          const exclLegs = hasShort ? partMetalById.get(p.id)?.localLegs : undefined;
+          if (!isConn) {
+            hit = wireMeshOverlap(checkPaths, r.dia, p.pos, p.rot, p.meta.box, mesh, undefined, r.joints, exclLegs, THROUGH_VOL_TOL, meshStepMm, fastMesh);
+          } else {
+            // Addition #3: extra connected through-body, ignoring tip-to-exit stub & 1.5 mm around own pin leg
+            const ownLeads: SkipLead[] = [];
+            for (let k = 0; k < r.entry.resolvedRefs.length; k++) {
+              if (r.entry.resolvedRefs[k][0] === p.id) {
+                const tip = r.entry.pts[k];
+                const pinName = r.entry.resolvedRefs[k][1];
+                const leg = resolvePinLegLocal(p, pinName, leadLen);
+                let pts: V3[];
+                if (leg && leg.pts.length >= 2) {
+                  pts = leg.pts.map(lp => {
+                    const w = rotPt(p.rot, lp);
+                    return [p.pos[0] + w[0], p.pos[1] + w[1], p.pos[2] + w[2]];
+                  });
+                } else {
+                  const localTip = resolvePin(p, pinName, leadLen);
+                  let mount: V3 = tip;
+                  if (localTip && localTip[2] < 0) {
+                    const wm = rotPt(p.rot, [localTip[0], localTip[1], 0.0]);
+                    mount = [p.pos[0] + wm[0], p.pos[1] + wm[1], p.pos[2] + wm[2]];
+                  }
+                  pts = [tip, mount];
+                }
+                ownLeads.push({ tip, pts });
+              }
+            }
+            hit = wireMeshOverlap(checkPaths, r.dia, p.pos, p.rot, p.meta.box, mesh, ownLeads, r.joints, exclLegs, THROUGH_VOL_TOL, meshStepMm, fastMesh);
+          }
+        }
+        nextMeshHits.set(meshKey, hit);
+        if (hit.volume > THROUGH_VOL_TOL) {
+          if (!isConn) {
             faults.push({
               kind: 'through',
               text: `The ${netName} wire runs through ${partName(p)}.`,
@@ -2544,35 +3024,7 @@ export function build(rawSpec: Spec, rawParts: Parts, rawOpts: BuildOpts): Built
               parts: [p.id],
               at: hit.at,
             });
-          }
-        } else {
-          // Addition #3: extra connected through-body, ignoring tip-to-exit stub & 1.5 mm around own pin leg
-          const ownLeads: SkipLead[] = [];
-          for (let k = 0; k < r.entry.resolvedRefs.length; k++) {
-            if (r.entry.resolvedRefs[k][0] === p.id) {
-              const tip = r.entry.pts[k];
-              const pinName = r.entry.resolvedRefs[k][1];
-              const leg = resolvePinLegLocal(p, pinName, leadLen);
-              let pts: V3[];
-              if (leg && leg.pts.length >= 2) {
-                pts = leg.pts.map(lp => {
-                  const w = rotPt(p.rot, lp);
-                  return [p.pos[0] + w[0], p.pos[1] + w[1], p.pos[2] + w[2]];
-                });
-              } else {
-                const localTip = resolvePin(p, pinName, leadLen);
-                let mount: V3 = tip;
-                if (localTip && localTip[2] < 0) {
-                  const wm = rotPt(p.rot, [localTip[0], localTip[1], 0.0]);
-                  mount = [p.pos[0] + wm[0], p.pos[1] + wm[1], p.pos[2] + wm[2]];
-                }
-                pts = [tip, mount];
-              }
-              ownLeads.push({ tip, pts });
-            }
-          }
-          const hit = wireMeshOverlap(checkPaths, r.dia, p.pos, p.rot, p.meta.box, mesh, ownLeads, r.joints, exclLegs, THROUGH_VOL_TOL, meshStepMm, fastMesh);
-          if (hit.volume > THROUGH_VOL_TOL) {
+          } else {
             faults.push({
               kind: 'through',
               extra: true,
@@ -2722,7 +3174,26 @@ export function build(rawSpec: Spec, rawParts: Parts, rawOpts: BuildOpts): Built
     ms: performance.now() - tStart,
   };
 
+  WORK_COUNTS_CACHE.set(result, {
+    ...togetherCounts,
+    meshOverlapChecks,
+    bareMetalNetPairs: bareMetalNetPairsChecked,
+  });
   if (togetherState) {
+    POST_CHECK_CACHE.set(result, {
+      minMetalGap,
+      jointRadius,
+      leadLen,
+      wireDia,
+      partMetals: nextPartCache,
+      netMetals: nextNetCache,
+      leftover,
+      group1Hits: nextGroup1Hits,
+      group2Hits: nextGroup2Hits,
+      meshHits: nextMeshHits,
+      meshStepMm,
+      fastMesh,
+    });
     storeTogetherState(result, togetherState);
     const faultyNets = new Set<string>();
     for (const f of faults) {

@@ -5,8 +5,11 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { build } from '../src/engine/index.ts';
-import type { PartMesh, Parts, Spec } from '../src/types.ts';
+import * as engine from '../src/engine/index.ts';
+import type { PartMesh, Parts, Spec, V3 } from '../src/types.ts';
+
+const { build, STYLE_OPTIONS } = engine;
+const getWorkCounts = typeof engine.getBuildWorkCounts === 'function' ? engine.getBuildWorkCounts : undefined;
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const DRAG_TARGET_MS = 16.0;
@@ -107,9 +110,159 @@ for (const entry of readyIndex) {
   );
 }
 
+// 50-part drag guard across every offered style: deterministic work ceilings plus generous wall-clock caps
+// so large-circuit drag pauses cannot silently return.
+const LARGE_DRAG_STEPS = 40;
+const LARGE_MEDIAN_FAIL_MS = 35.0;
+const LARGE_P95_FAIL_MS = 75.0;
+const LARGE_MAX_KA_MED = 25_000;
+const LARGE_MAX_KA_WORST = 50_000;
+const LARGE_MAX_ROUNDED_MED = 14;
+const LARGE_MAX_ROUTED_MED = 12;
+const LARGE_MAX_BM_PAIRS_MED = 220;
+
+function makeLargeBankSpec(channelCount: number): Spec {
+  const spec: Spec = {
+    title: `${channelCount}-channel 555 LED bank`,
+    units: 'mm',
+    defaults: { lead_len_mm: 5, wire_dia_mm: 1.0, bend_radius_mm: 2.0 },
+    config: { placed: true },
+    parts: [
+      { id: 'pwr', type: 'power', pos: [-70, 0, 0], rot: [0, 0, 360], label: '5V' },
+      { id: 'sw1', type: 'button', pos: [-45, 0, 0], rot: [0, 0, 360], label: 'Switch' },
+      { id: 'u1', type: 'ne555', pos: [-15, 0, 0], rot: [0, 0, 360], label: 'NE555' },
+      { id: 'rt1', type: 'resistor', pos: [-25, 22, 0], rot: [0, 0, 360], label: '10k' },
+      { id: 'rt2', type: 'resistor', pos: [-5, 22, 0], rot: [0, 0, 360], label: '100k' },
+      { id: 'ct1', type: 'ecap', pos: [-25, -22, 0], rot: [0, 0, 360], label: '10uF' },
+      { id: 'cb1', type: 'cerc', pos: [-5, -22, 0], rot: [0, 0, 360], label: '100nF' },
+    ],
+    nets: [
+      { name: 'v5', pins: [['pwr', '5.0V'], ['sw1', 'leg0']] },
+      { name: 'vcc', pins: [['sw1', 'leg1'], ['u1', 'Vcc Supply Voltage'], ['u1', 'Reset'], ['rt1', 'Pin 0']] },
+      { name: 'gnd', pins: [['pwr', 'GND'], ['u1', 'Ground'], ['ct1', '-'], ['cb1', '1']] },
+      { name: 'dis', pins: [['u1', 'Discharge'], ['rt1', 'Pin 1'], ['rt2', 'Pin 0']] },
+      { name: 'thr', pins: [['u1', 'Threshold'], ['u1', 'Trigger'], ['rt2', 'Pin 1'], ['ct1', '+']] },
+      { name: 'ctrl', pins: [['u1', 'Control Voltage'], ['cb1', '0']] },
+      { name: 'out', pins: [['u1', 'Output']] },
+    ],
+  };
+  const cols = Math.ceil(channelCount / 2);
+  for (let i = 0; i < channelCount; i++) {
+    const row = Math.floor(i / cols);
+    const col = i % cols;
+    const x = 18 + col * 18;
+    const y = row === 0 ? 22 : -22;
+    const rid = `r${i + 1}`;
+    const did = `d${i + 1}`;
+    spec.parts.push({ id: rid, type: 'resistor', pos: [x, y + (row === 0 ? -9 : 9), 0], rot: [0, 0, 90], label: '330R' });
+    spec.parts.push({ id: did, type: 'led', pos: [x, y + (row === 0 ? 9 : -9), 0], rot: [0, 0, 360], label: 'LED' });
+    (i % 2 === 0 ? spec.nets.find(n => n.name === 'out')! : spec.nets.find(n => n.name === 'vcc')!).pins.push([rid, 'Pin 0']);
+    spec.nets.push({ name: `led_${i + 1}`, pins: [[rid, 'Pin 1'], [did, 'anode']] });
+    spec.nets.find(n => n.name === 'gnd')!.pins.push([did, 'cathode']);
+  }
+  return spec;
+}
+
+const largeBase = makeLargeBankSpec(22); // 51 parts, 29 nets
+ensureMeshes(largeBase);
+console.log(
+  `\n50-part drag guard (${largeBase.parts.length} parts, ${largeBase.nets.length} nets, ${LARGE_DRAG_STEPS} steps, ` +
+  `limits: med<=${LARGE_MEDIAN_FAIL_MS}ms, p95<=${LARGE_P95_FAIL_MS}ms, kaMed<=${LARGE_MAX_KA_MED}, roundedMed<=${LARGE_MAX_ROUNDED_MED})`,
+);
+console.log(
+  'Style'.padEnd(14) +
+  'Med ms'.padStart(10) +
+  'p95 ms'.padStart(10) +
+  'Max ms'.padStart(10) +
+  'KA med'.padStart(10) +
+  'Rnd med'.padStart(9) +
+  'BmPair'.padStart(9),
+);
+console.log('-'.repeat(74));
+
+const medianOf = (values: number[]): number => {
+  const s = [...values].sort((a, b) => a - b);
+  return s[s.length >> 1];
+};
+
+for (const { id: style } of STYLE_OPTIONS) {
+  const spec = structuredClone(largeBase);
+  spec.config = { ...(spec.config ?? {}), placed: true, style };
+  const mover = spec.parts.find(p => p.id === 'u1')!;
+  const origPos: V3 = [...mover.pos];
+
+  let prev = build(spec, parts, { meshes, mode: 'full', arrange: false, style });
+  assert.ok(!prev.timedOut, `51p/${style}: initial full build timed out`);
+  assert.equal(prev.faults.length, 0, `51p/${style}: initial full build had ${prev.faults.length} faults`);
+
+  const times: number[] = [];
+  const kaChecks: number[] = [];
+  const roundedCounts: number[] = [];
+  const routedCounts: number[] = [];
+  const bmPairs: number[] = [];
+
+  for (let step = 1; step <= LARGE_DRAG_STEPS; step++) {
+    mover.pos = [origPos[0] + step * 1.2, origPos[1] + Math.sin(step * 0.28) * 12, origPos[2]];
+    const t0 = performance.now();
+    prev = build(spec, parts, { meshes, mode: 'fast', arrange: false, style, prev, moved: [mover.id] });
+    times.push(performance.now() - t0);
+    const counts = getWorkCounts?.(prev);
+    if (counts) {
+      kaChecks.push(counts.keepApartEdgeChecks);
+      roundedCounts.push(counts.netsRounded);
+      routedCounts.push(counts.netsRouted);
+      bmPairs.push(counts.bareMetalNetPairs);
+    }
+  }
+
+  const sortedTimes = [...times].sort((a, b) => a - b);
+  const medMs = sortedTimes[sortedTimes.length >> 1];
+  const p95Ms = sortedTimes[Math.floor((sortedTimes.length - 1) * 0.95)];
+  const maxMs = sortedTimes[sortedTimes.length - 1];
+  const kaMed = kaChecks.length > 0 ? medianOf(kaChecks) : -1;
+  const kaMax = kaChecks.length > 0 ? Math.max(...kaChecks) : -1;
+  const rndMed = roundedCounts.length > 0 ? medianOf(roundedCounts) : -1;
+  const rteMed = routedCounts.length > 0 ? medianOf(routedCounts) : -1;
+  const bmMed = bmPairs.length > 0 ? medianOf(bmPairs) : -1;
+
+  console.log(
+    style.padEnd(14) +
+    medMs.toFixed(1).padStart(10) +
+    p95Ms.toFixed(1).padStart(10) +
+    maxMs.toFixed(1).padStart(10) +
+    (kaMed >= 0 ? String(kaMed) : 'n/a').padStart(10) +
+    (rndMed >= 0 ? String(rndMed) : 'n/a').padStart(9) +
+    (bmMed >= 0 ? String(bmMed) : 'n/a').padStart(9),
+  );
+
+  if (medMs > LARGE_MEDIAN_FAIL_MS) {
+    failures.push(`51p/${style}: drag median ${medMs.toFixed(1)} ms > ${LARGE_MEDIAN_FAIL_MS} ms`);
+  }
+  if (p95Ms > LARGE_P95_FAIL_MS) {
+    failures.push(`51p/${style}: drag p95 ${p95Ms.toFixed(1)} ms > ${LARGE_P95_FAIL_MS} ms`);
+  }
+  if (kaChecks.length > 0) {
+    if (kaMed > LARGE_MAX_KA_MED) {
+      failures.push(`51p/${style}: median keepApartEdgeChecks ${kaMed} > ${LARGE_MAX_KA_MED}`);
+    }
+    if (kaMax > LARGE_MAX_KA_WORST) {
+      failures.push(`51p/${style}: max keepApartEdgeChecks ${kaMax} > ${LARGE_MAX_KA_WORST}`);
+    }
+    if (style !== 'box' && rndMed > LARGE_MAX_ROUNDED_MED) {
+      failures.push(`51p/${style}: median netsRounded ${rndMed} > ${LARGE_MAX_ROUNDED_MED}`);
+    }
+    if (rteMed > LARGE_MAX_ROUTED_MED) {
+      failures.push(`51p/${style}: median netsRouted ${rteMed} > ${LARGE_MAX_ROUTED_MED}`);
+    }
+    if (bmMed > LARGE_MAX_BM_PAIRS_MED) {
+      failures.push(`51p/${style}: median bareMetalNetPairs ${bmMed} > ${LARGE_MAX_BM_PAIRS_MED}`);
+    }
+  }
+}
+
 if (failures.length > 0) {
   console.error(`\nspeed FAILURES (${failures.length}):`);
   for (const f of failures) console.error('  -', f);
   process.exit(1);
 }
-console.log(`\nspeed: all ${readyIndex.length} ready circuits within 3x limits`);
+console.log(`\nspeed: all ${readyIndex.length} ready circuits + 51-part guard across ${STYLE_OPTIONS.length} styles passed`);
