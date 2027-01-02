@@ -26,6 +26,9 @@ export type SheetElements = {
   powerPanel: HTMLElement;
   uncheckedEl: HTMLElement;
   weakList: HTMLUListElement;
+  spacingDetails: HTMLDetailsElement;
+  spacingSummary: HTMLElement;
+  spacingList: HTMLUListElement;
   faultsList: HTMLUListElement;
   partBox: HTMLElement;
   fixButton: HTMLButtonElement;
@@ -84,7 +87,13 @@ export class DetailsSheet {
     this.handlers.onVisibilityChange(open);
   }
 
-  update(status: WireStatus, options: { uncheckedText: string; weak?: string[] }) {
+  resetNotes() {
+    this.elements.spacingDetails.open = false;
+    const buildNotes = this.elements.uncheckedEl.parentElement;
+    if (buildNotes instanceof HTMLDetailsElement) buildNotes.open = false;
+  }
+
+  update(status: WireStatus, options: { uncheckedText: string; weak?: string[]; spacing?: string[] }) {
     this.currentGaps = status.gaps;
     this.syncButtons(status);
 
@@ -97,6 +106,21 @@ export class DetailsSheet {
       this.elements.weakList.replaceChildren(
         ...options.weak.map(text => Object.assign(document.createElement('li'), { textContent: text })),
       );
+    }
+
+    if (options.spacing) {
+      const notes = options.spacing;
+      this.elements.spacingDetails.hidden = notes.length === 0;
+      if (notes.length === 0) {
+        this.elements.spacingDetails.open = false;
+        this.elements.spacingSummary.textContent = '';
+        this.elements.spacingList.replaceChildren();
+      } else {
+        this.elements.spacingSummary.textContent = `Spacing notes (${notes.length})`;
+        this.elements.spacingList.replaceChildren(
+          ...notes.map(text => Object.assign(document.createElement('li'), { textContent: text })),
+        );
+      }
     }
 
     this.renderFaults(status);

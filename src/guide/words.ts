@@ -1,7 +1,7 @@
 // Plain words for the bend and solder guide: zero internal IDs, net codes, or procedural stand-in jargon.
 // Translates circuit specs into beginner-friendly names, chip pin numbers, LED polarity, resistor colour bands,
 // shopping lists, and power checklist instructions (docs/POWER.md).
-import { selfPoweredBoardNote } from '../checks/complete.ts';
+import { selfPoweredBoardName, selfPoweredBoardNote } from '../checks/complete.ts';
 import { powerWarnings } from '../checks/danger.ts';
 import { fastFusePhrase, pieceFastFuseMa, ptcRatingMa, SLIDE_SWITCH_RATING_MA } from '../checks/fuse.ts';
 import type { KineticGuideModel } from '../kinetic/index.ts';
@@ -10,8 +10,17 @@ import { SUPPORT, type Piece, type PinName, wireDiameter } from './pieces.ts';
 
 export const START_NOTE =
   'Check lengths and polarity against your parts and start with a 100 mA bench limit.';
+export const USB_BOARD_START_NOTE =
+  'Check lengths and polarity against your parts before you plug the USB cable in.';
 export const MOVING_START_NOTE =
   'Try each moving part by hand before you add power.';
+
+/** Cover start line matching how the piece is powered or driven. */
+export function startNoteFor(spec: Spec, movingCovered: boolean): string {
+  if (movingCovered) return MOVING_START_NOTE;
+  if (selfPoweredBoardName(spec)) return USB_BOARD_START_NOTE;
+  return START_NOTE;
+}
 
 /** Replaces symbolic inequalities (>= / <=) with plain English ("at least" / "at most") for printed guides. */
 export function plainCompareWords(text: string): string {
@@ -778,8 +787,16 @@ export function safePowerInstructions(spec: Spec, built: Built): string[] {
   const hasFastFuse = spec.parts.some(p => p.type.startsWith('kc-fuseholder-'));
   const hasFuse = hasFastFuse || ptcMa !== null;
   const hasPico = spec.parts.some(p => p.type === 'pico' || p.type.startsWith('kc-pico'));
+  const selfBoard = selfPoweredBoardName(spec);
   const selfNote = selfPoweredBoardNote(spec);
   const hasLimiter = powerWarnings(spec, built).length === 0;
+  if (selfBoard && !hasFuse && !hasBareCell && !hasTabbedCell && !hasHolder18650 && !hasCoin && !hasAA && !hasUsbc) {
+    return [
+      'Keep the USB cable unplugged until the continuity check passes.',
+      `${selfNote}. Plug a USB cable into the ${selfBoard} only after the continuity check passes, and unplug at once if anything gets warm.`,
+      'Work on a non-conductive surface with no rings or loose tools nearby, and unplug the USB cable at once if anything gets warm.',
+    ];
+  }
   const lines: string[] = [
     'Keep the power switch OFF, the fuse pulled, and every USB cable or bench supply off the bench until the continuity check between plus and ground passes.',
   ];

@@ -27,6 +27,7 @@ import {
   type SupplyId,
   type Wish,
 } from '../src/generate/index.ts';
+import { guideAuditData } from '../src/guide/contents.ts';
 import { designOf, placeParts } from '../src/guide/design.ts';
 import { assemblyOf } from '../src/guide/order.ts';
 import { safePowerInstructions, shoppingList } from '../src/guide/words.ts';
@@ -83,15 +84,12 @@ for (const entry of readyIndex) {
   assert.ok(spec.description && spec.description.length >= 20, `still ready/${entry.name} missing one-sentence description`);
   const tile = GALLERY_TILES.find(t => t.slug === entry.name);
   assert.ok(tile && tile.whatItDoes && tile.whatItDoes.length >= 20, `still ready/${entry.name} missing Welcome card with whatItDoes`);
-  assert.ok(spec.parts.some(p => p.type === 'cell18650-tabs'), `still ready/${entry.name} must default to the new tabbed 18650 cell model`);
   assert.equal(spec.parts.some(p => p.type === 'kc-batteryholder-18650'), false, `still ready/${entry.name} must not use the old black 18650 holder`);
-  assert.ok(comp.hasPowerSwitch, `still ready/${entry.name}: must have an on/off slide switch in the plus line`);
   const budget = computePowerBudget(spec, built);
-  assert.ok(budget.estimatedRuntimeHours !== null && budget.estimatedRuntimeHours > 0, `still ready/${entry.name} missing 18650 run-time estimate`);
   const pw = powerWarnings(spec, built);
   assert.deepEqual(pw, [], `still ready/${entry.name} has powerWarnings: ${pw.join('; ')}`);
 
-  // Verify guide builds cleanly and shopping list names the 18650 holder + slide switch.
+  // Verify guide builds cleanly and shopping list + power wording match how the piece is powered.
   const placed = placeParts(spec, parts, meshes);
   const design = designOf(placed, parts, meshes, built);
   assert.equal(design.problems.length, 0, `still ready/${entry.name} guide problems: ${design.problems.join(' | ')}`);
@@ -100,12 +98,27 @@ for (const entry of readyIndex) {
     .map(i => `${i.name} ${i.detail}`)
     .join('\n')
     .toLowerCase();
-  assert.match(shopText, /slide switch/, `ready/${entry.name}: shopping list must include the slide switch`);
-  assert.match(shopText, /18650/, `ready/${entry.name}: shopping list must include the 18650 cell/holder`);
+  if (comp.selfPoweredNote) {
+    assert.match(shopText, /usb cable/, `ready/${entry.name}: USB-powered board shopping list must include a USB cable`);
+    const guideText = [
+      ...guideAuditData(design, assembly, parts, 'letter').texts,
+      ...safePowerInstructions(placed, built),
+    ].join('\n');
+    assert.match(guideText, /plug a usb cable into the /i, `ready/${entry.name}: guide must say to plug a USB cable into the board`);
+    assert.doesNotMatch(guideText, /18650|fuse|bench/i, `ready/${entry.name}: USB-powered board guide must not mention 18650, fuse, or bench supply`);
+  } else {
+    assert.ok(spec.parts.some(p => p.type === 'cell18650-tabs'), `still ready/${entry.name} must default to the new tabbed 18650 cell model`);
+    assert.ok(comp.hasPowerSwitch, `still ready/${entry.name}: must have an on/off slide switch in the plus line`);
+    assert.ok(budget.estimatedRuntimeHours !== null && budget.estimatedRuntimeHours > 0, `still ready/${entry.name} missing 18650 run-time estimate`);
+    assert.match(shopText, /slide switch/, `ready/${entry.name}: shopping list must include the slide switch`);
+    assert.match(shopText, /18650/, `ready/${entry.name}: shopping list must include the 18650 cell/holder`);
+  }
 }
 
-assert.ok(stillCount >= 12 && stillCount <= 14, `expected 12..14 still circuits in menu, got ${stillCount}`);
-assert.equal(stillCount, STILL_CIRCUIT_RECIPES.length, 'every still recipe must be present in public/ready/index.json');
+assert.ok(stillCount >= STILL_CIRCUIT_RECIPES.length, `expected at least ${STILL_CIRCUIT_RECIPES.length} still circuits in menu, got ${stillCount}`);
+for (const recipe of STILL_CIRCUIT_RECIPES) {
+  assert.ok(readyIndex.some(e => e.name === recipe.slug), `still recipe ${recipe.slug} missing from public/ready/index.json`);
+}
 console.log(`ready circuits: ${stillCount} still + ${movingCount} moving all passed Rule 1 (0 faults, 0 dangers)`);
 
 // 2. Power choices & voltage/safety checks: bare 18650, protected 18650, coin cell, 2xAA, CMOS 555, live swap.

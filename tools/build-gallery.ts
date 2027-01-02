@@ -5,7 +5,7 @@ import path from 'node:path';
 import { GALLERY_TILES } from '../src/hud/welcome.ts';
 import { launchHeadlessChrome } from './chrome-lifecycle.mjs';
 
-const [address = 'http://127.0.0.1:41805', outDir = 'public/gallery'] = process.argv.slice(2);
+const [address = 'http://127.0.0.1:41805', outDir = 'public/gallery', onlySlug] = process.argv.slice(2);
 fs.mkdirSync(outDir, { recursive: true });
 
 const wait = (ms: number) => new Promise(done => setTimeout(done, ms));
@@ -55,7 +55,7 @@ await send('Emulation.setDeviceMetricsOverride', { width: 640, height: 400, devi
 await send('Page.navigate', { url: `${address}/?studio=1` });
 await wait(3200);
 
-for (const tile of GALLERY_TILES) {
+for (const tile of GALLERY_TILES.filter(t => !onlySlug || t.slug === onlySlug)) {
   await evaluate(`
     const sel = document.querySelector('#spec');
     sel.value = ${JSON.stringify(tile.slug)};

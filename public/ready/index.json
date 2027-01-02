@@ -78,6 +78,12 @@
   "dangers": 0
  },
  {
+  "name": "traffic-lights-compact-3d",
+  "label": "Traffic lights mini",
+  "faults": 0,
+  "dangers": 0
+ },
+ {
   "name": "18650-lantern-3d",
   "label": "Brass lantern",
   "faults": 0,

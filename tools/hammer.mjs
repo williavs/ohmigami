@@ -1244,21 +1244,35 @@ async function welcomeAndGallery() {
     errors.push('clicking #brand did not open Welcome view');
     return;
   }
-  const drawLinkOk = await run(`const a = document.querySelector('#welcome-draw'); return Boolean(a && a.getAttribute('href')?.includes('draw.html'));`);
-  if (!drawLinkOk) {
-    errors.push('Welcome view missing quiet #welcome-draw link to draw.html');
+  const galleryCheck = await run(`
+    const headings = [...document.querySelectorAll('#welcome-gallery .gallery-group-heading')].map(h => h.textContent?.trim());
+    const facts = [...document.querySelectorAll('#welcome-gallery .gallery-tile-facts')].map(el => el.textContent?.trim());
+    const more = document.querySelector('#welcome-more');
+    const wasClosed = Boolean(more && !more.open);
+    if (more) more.open = true;
+    const draw = document.querySelector('#welcome-draw');
+    const edit = document.querySelector('#welcome-edit');
+    const open = document.querySelector('#welcome-open');
+    const ok = Boolean(draw && draw.getAttribute('href')?.includes('draw.html') && edit && open);
+    if (more) more.open = false;
+    // A tile whose picture is stretched pushes its title and facts out of view.
+    const stretched = [...document.querySelectorAll('#welcome-gallery .gallery-tile img')].filter(img => Math.abs(img.clientWidth / img.clientHeight - 1.6) > 0.05).length;
+    return { stretched, headings, factCount: facts.filter(Boolean).length, tileCount: document.querySelectorAll('.gallery-tile').length, wasClosed, moreOk: ok };
+  `);
+  if (!galleryCheck || galleryCheck.headings.join('|') !== 'Build for your desk|Showpieces') {
+    errors.push(`Welcome gallery headings wrong: ${JSON.stringify(galleryCheck?.headings)}`);
+  }
+  if (!galleryCheck || galleryCheck.factCount !== galleryCheck.tileCount || galleryCheck.tileCount < 20) {
+    errors.push(`Welcome gallery missing facts: ${JSON.stringify(galleryCheck)}`);
+  }
+  if (galleryCheck?.stretched !== 0) {
+    errors.push(`Welcome gallery has ${galleryCheck?.stretched} stretched pictures`);
+  }
+  if (!galleryCheck?.wasClosed || !galleryCheck?.moreOk) {
+    errors.push(`Welcome More disclosure broken: ${JSON.stringify(galleryCheck)}`);
   }
   await press('.gallery-tile');
   await wait(350);
-  await run(`document.querySelector('#brand')?.click();`);
-  await wait(80);
-  await press('#welcome-moving');
-  await wait(100);
-  const movingTabOpen = await run(`return !document.querySelector('#make-sheet').hidden && Boolean(document.querySelector('[data-group="things-that-move"]'))`);
-  if (!movingTabOpen) {
-    errors.push('clicking #welcome-moving did not open Things that move tab');
-  }
-  await run(`document.querySelector('#make-close')?.click();`);
   await run(`document.querySelector('#brand')?.click();`);
   await wait(80);
   await press('#welcome-make');

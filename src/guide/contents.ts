@@ -2,6 +2,7 @@
 // shopping list), Before you start, parts spacers, plain steps with big pictures and short piece lists,
 // then the part map, three-side finished view and 1:1 drafting sheets.
 import { frameColours } from '../wire-colour.ts';
+import { selfPoweredBoardName } from '../checks/complete.ts';
 import { computePowerBudget } from '../checks/power-budget.ts';
 import { findClosePowerRuns, WANTED_POWER_GAP_MM } from '../engine/keep-apart.ts';
 import { partLegSpec } from '../engine/legs.ts';
@@ -33,14 +34,13 @@ import type { Piece } from './pieces.ts';
 import { draftingBodyArea, draftingDrawingArea, drawingArea, PAPERS, type Chapter, type PaperName } from './sheets.ts';
 import {
   circuitTitle,
-  START_NOTE,
-  MOVING_START_NOTE,
   plainPartName,
   plainPinName,
   plainStandInNote,
   resistorColourBandsForPart,
   shoppingList,
   shortNetName,
+  startNoteFor,
   type ResistorBands,
 } from './words.ts';
 
@@ -313,6 +313,7 @@ export function mustStayLines(design: Design): { key: string; re: RegExp }[] {
   const coin = spec.parts.some(p => p.type.startsWith('kc-keystone-10') || p.type === 'kc-keystone-500');
   const aa = spec.parts.some(p => p.type === 'kc-keystone-2462-2xaa');
   const ptc = spec.parts.some(p => p.type.startsWith('kc-ptc-'));
+  const selfBoard = !tabbed && !holder && !coin && !aa && !ptc ? selfPoweredBoardName(spec) : null;
   const ballast = spec.parts.some(p => p.type === 'kc-r-axial-din0414-l11-9');
   const lines: { key: string; re: RegExp }[] = [];
   if (tabbed) lines.push({ key: 'solder on the nickel tabs only', re: /nickel tabs, never the can/ });
@@ -321,7 +322,12 @@ export function mustStayLines(design: Design): { key: string; re: RegExp }[] {
   else if (coin) lines.push({ key: 'coin cell last', re: /coin cell, plus up, last/ });
   else if (aa) lines.push({ key: 'AA cells last', re: /two AA cells last/ });
   else if (ptc) lines.push({ key: 'resettable PTC fuse in the plus lead', re: /resettable PTC fuse in the plus lead/ });
-  lines.push({ key: 'switch off, fuse out until the meter shows no short', re: /switch off and the fuse out until the meter shows no short/ });
+  if (selfBoard) {
+    lines.push({ key: 'USB cable unplugged until the meter shows no short', re: /USB cable unplugged until the meter shows no short/ });
+    lines.push({ key: 'plug USB into the board after the meter check', re: /Plug a USB cable into the \S+ only after the meter check/ });
+  } else {
+    lines.push({ key: 'switch off, fuse out until the meter shows no short', re: /switch off and the fuse out until the meter shows no short/ });
+  }
   if (spec.parts.some(p => p.type === 'led' || p.type.startsWith('kc-led-'))) lines.push({ key: 'which way the LED goes', re: /LED long leg is plus/i });
   if (ballast) lines.push({ key: 'what heats up', re: /2 W resistor gets hot at stall/ });
   else if (hasSpeedBoard(spec)) lines.push({ key: 'what heats up', re: /gets? hot[^.]*speed board stays cool/ });
@@ -344,13 +350,17 @@ export function powerLines(design: Design, parts: Parts = {}): string[] {
   const coin = spec.parts.some(p => p.type.startsWith('kc-keystone-10') || p.type === 'kc-keystone-500');
   const aa = spec.parts.some(p => p.type === 'kc-keystone-2462-2xaa');
   const ptc = spec.parts.some(p => p.type.startsWith('kc-ptc-'));
+  const selfBoard = !tabbed && !holder && !coin && !aa && !ptc ? selfPoweredBoardName(spec) : null;
   const ballast = spec.parts.some(p => p.type === 'kc-r-axial-din0414-l11-9');
-  const lines = ['Switch off and the fuse out until the meter shows no short between plus and ground.'];
+  const lines = selfBoard
+    ? ['Leave the USB cable unplugged until the meter shows no short.']
+    : ['Switch off and the fuse out until the meter shows no short between plus and ground.'];
   if (tabbed) lines.push('Solder only on the battery nickel tabs, never the can. Keep the fuse in the plus lead at the tab. The cell sits in its brass cradle.');
   else if (holder) lines.push('Fit the 18650 cell last. Keep the fuse in the plus lead at the holder.');
   else if (coin) lines.push('Fit the coin cell, plus up, last.');
   else if (aa) lines.push('Fit the two AA cells last.');
   else if (ptc) lines.push('Keep the resettable PTC fuse in the plus lead. Plug in only after the meter check.');
+  else if (selfBoard) lines.push(`Plug a USB cable into the ${selfBoard} only after the meter check.`);
   else lines.push('Plug in only after the meter check.');
   // Only a stretch closer than the keep-apart limit needs a sleeve: a 12 mm gap gets no line.
   for (const run of closePowerRuns(design, parts).filter(run => run.minGapMm < WANTED_POWER_GAP_MM)) {
@@ -401,7 +411,7 @@ export function guideAuditData(
   const realArea: Area = { width: draftPage.width - 2, height: Math.max(40, draftPage.height - 2) };
   const mapArea: Area = { width: page.width - 6, height: Math.max(40, page.height - 4) };
   const title = circuitTitle(spec);
-  const startLine = kineticGuide?.covered ? MOVING_START_NOTE : START_NOTE;
+  const startLine = startNoteFor(spec, Boolean(kineticGuide?.covered));
   const shop = shoppingList(spec, built, pieces, parts, kineticGuide);
   const coverTexts = [
     title,
@@ -583,7 +593,7 @@ function cover(design: Design, assembly: Assembly, parts: Parts): Chapter {
   const { spec, built, problems, kineticGuide } = design;
   const { pieces, kineticPieces, legConnections } = assembly;
   const title = circuitTitle(spec);
-  const startLine = kineticGuide?.covered ? MOVING_START_NOTE : START_NOTE;
+  const startLine = startNoteFor(spec, Boolean(kineticGuide?.covered));
   const shop = shoppingList(spec, built, pieces, parts, kineticGuide);
   const shopRows = shop.map(item =>
     element(

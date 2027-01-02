@@ -3,12 +3,23 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { APP_NAME } from '../src/brand.ts';
+import { STYLE_OPTIONS } from '../src/engine/index.ts';
 import { ROOM_NAMES, ROOMS, contrastRatio, relativeLuminance } from '../src/hud/rooms.ts';
 import { MAX_INDIVIDUAL_GAPS, faultTarget, wireStatus } from '../src/hud/status.ts';
+import {
+  GALLERY_FACTS,
+  GALLERY_FACTS_BY_SLUG,
+  GALLERY_GROUPS,
+  GALLERY_TILES,
+  WELCOME_HERO,
+  formatGalleryFacts,
+  groupGalleryTiles,
+} from '../src/hud/welcome.ts';
 import { buildCatalog } from '../src/parts-library.ts';
 import { comparePartsForDisplay, oneSentenceReason, plainPartLabel } from '../src/parts-list.ts';
 import { classifyCatalog } from '../src/wiring/index.ts';
-import type { Built, Fault, Parts } from '../src/types.ts';
+import { computeGalleryFacts } from '../tools/build-gallery-facts.ts';
+import type { Built, Fault, Parts, RouterStyle, Spec } from '../src/types.ts';
 
 const MIN_CONTRAST = 4.5;
 
@@ -285,6 +296,84 @@ assert(fs.existsSync('public/parts/LICENSE.md'), 'public/parts/LICENSE.md must e
   const wanted = [...fs.readFileSync('src/main.ts', 'utf8').matchAll(/\$(?:<[\w]+>)?\('#([\w-]+)'\)/g)].map(m => m[1]);
   assert(wanted.length > 20, 'the id search in src/main.ts found too little');
   assert.deepEqual(wanted.filter(id => !page.includes(`id="${id}"`)), [], 'src/main.ts needs elements that index.html does not have');
+}
+
+// Gallery facts staleness, two-group structure, ordering, hero choice, Look sheet & Details spacing notes.
+{
+  const styleBySlug = Object.fromEntries(GALLERY_TILES.map(tile => [tile.slug, tile.style])) as Record<string, RouterStyle>;
+  const freshFacts = computeGalleryFacts(styleBySlug);
+  assert.deepEqual(
+    GALLERY_FACTS,
+    freshFacts,
+    'src/hud/gallery-facts.json is stale — rerun: node tools/build-gallery-facts.ts',
+  );
+
+  const grouped = groupGalleryTiles(GALLERY_TILES);
+  assert.deepEqual(
+    grouped.map(section => section.heading),
+    ['Build for your desk', 'Showpieces'],
+    'Gallery groups must appear in exact order: Build for your desk, then Showpieces',
+  );
+  assert.equal(GALLERY_GROUPS.length, 2);
+
+  // Every still circuit goes in Build for your desk ordered fewest parts first; every kinetic spec goes in Showpieces.
+  const desk = grouped[0].items;
+  const showpieces = grouped[1].items;
+  assert(desk.length >= 10, 'Build for your desk must hold all still circuits');
+  assert(showpieces.length >= 8, 'Showpieces must hold all kinetic circuits');
+  for (let i = 1; i < desk.length; i++) {
+    assert(
+      (desk[i - 1].fact?.parts ?? 0) <= (desk[i].fact?.parts ?? 0),
+      `Build for your desk must be ordered fewest parts first (${desk[i - 1].tile.slug} before ${desk[i].tile.slug})`,
+    );
+  }
+  for (const item of desk) {
+    const raw: Spec = JSON.parse(fs.readFileSync(`public/ready/${item.tile.slug}.json`, 'utf8'));
+    assert(!raw.kinetic, `${item.tile.slug} has a kinetic block and belongs in Showpieces`);
+    assert(item.fact, `${item.tile.slug} missing generated gallery fact`);
+    const line = formatGalleryFacts(item.fact);
+    assert.match(line, /^\d+ parts?, \d+ x \d+ cm, .+$/, `unexpected fact format: ${line}`);
+    assert(!line.includes('·'), `fact line must not contain a middle dot: ${line}`);
+  }
+  for (const item of showpieces) {
+    const raw: Spec = JSON.parse(fs.readFileSync(`public/ready/${item.tile.slug}.json`, 'utf8'));
+    assert(Boolean(raw.kinetic), `${item.tile.slug} has no kinetic block and belongs in Build for your desk`);
+    assert(item.fact, `${item.tile.slug} missing generated gallery fact`);
+    const line = formatGalleryFacts(item.fact);
+    assert.match(line, /^\d+ parts?, \d+ x \d+ cm, .+$/, `unexpected fact format: ${line}`);
+    assert(!line.includes('·'), `fact line must not contain a middle dot: ${line}`);
+  }
+
+  // Welcome hero opens on a small desk piece, not the ferris wheel.
+  assert.notEqual(WELCOME_HERO.slug, 'ferris-wheel-3d', 'WELCOME_HERO must not be ferris-wheel-3d');
+  const heroFact = GALLERY_FACTS_BY_SLUG[WELCOME_HERO.slug];
+  assert(heroFact && heroFact.group === 'desk', 'WELCOME_HERO must be a still desk piece');
+  assert.equal(heroFact.parts, desk[0].fact!.parts, 'WELCOME_HERO must use the fewest-parts still desk circuit');
+
+  // Welcome start actions: Make your own primary, More disclosure holding Open/Workbench/Draw, no welcome-moving button.
+  const page = fs.readFileSync('index.html', 'utf8');
+  assert(!page.includes('id="welcome-moving"'), 'welcome-moving button must be replaced by the Showpieces heading');
+  const moreMatch = page.match(/<details id="welcome-more"[^>]*>([\s\S]*?)<\/details>/);
+  assert(moreMatch, 'index.html must include <details id="welcome-more">');
+  assert(moreMatch[1].includes('id="welcome-open"'), '#welcome-open must live inside #welcome-more');
+  assert(moreMatch[1].includes('id="welcome-edit"'), '#welcome-edit must live inside #welcome-more');
+  assert(moreMatch[1].includes('id="welcome-draw"'), '#welcome-draw must live inside #welcome-more');
+
+  // Details sheet groups spacing notes under one closed disclosure, keeping faults and dangers untouched.
+  assert(page.includes('<details id="spacing-notes"'), 'index.html must include #spacing-notes disclosure');
+  assert(!/<details id="spacing-notes"[^>]*\bopen\b/.test(page), '#spacing-notes must be closed by default');
+  assert(page.includes('id="spacing-list"'), 'index.html must include #spacing-list');
+
+  // Look sheet shows Compact + Sculpture + More shapes without altering STYLE_OPTIONS.
+  assert.equal(STYLE_OPTIONS.length, 6, 'engine STYLE_OPTIONS must stay unchanged');
+  const lookSrc = fs.readFileSync('src/hud/look.ts', 'utf8');
+  assert(lookSrc.includes("'Compact'") && lookSrc.includes("'Sculpture'") && lookSrc.includes("'More shapes'"));
+
+  // No middle dots between facts in touched UI files.
+  for (const file of ['index.html', 'src/make/more-view.ts', ...fs.readdirSync('src/hud').map(f => `src/hud/${f}`)]) {
+    if (!fs.statSync(file).isFile()) continue;
+    assert(!fs.readFileSync(file, 'utf8').includes('·'), `${file} must not contain a middle dot (·)`);
+  }
 }
 
 console.log('hud: all passed');

@@ -1,0 +1,255 @@
+[
+  {
+    "slug": "traffic-lights-compact-3d",
+    "group": "desk",
+    "parts": 8,
+    "sizeCm": [
+      7,
+      4,
+      2
+    ],
+    "power": "USB"
+  },
+  {
+    "slug": "pixel-art-lamp-3d",
+    "group": "desk",
+    "parts": 9,
+    "sizeCm": [
+      16,
+      10,
+      4
+    ],
+    "power": "18650 battery"
+  },
+  {
+    "slug": "18650-lantern-3d",
+    "group": "desk",
+    "parts": 11,
+    "sizeCm": [
+      17,
+      8,
+      2
+    ],
+    "power": "18650 battery"
+  },
+  {
+    "slug": "heartbeat-3d",
+    "group": "desk",
+    "parts": 11,
+    "sizeCm": [
+      16,
+      12,
+      6
+    ],
+    "power": "18650 battery"
+  },
+  {
+    "slug": "reaction-game-3d",
+    "group": "desk",
+    "parts": 12,
+    "sizeCm": [
+      20,
+      9,
+      3
+    ],
+    "power": "18650 battery"
+  },
+  {
+    "slug": "pico-triple-blink-3d",
+    "group": "desk",
+    "parts": 13,
+    "sizeCm": [
+      20,
+      8,
+      7
+    ],
+    "power": "18650 battery"
+  },
+  {
+    "slug": "light-theremin-3d",
+    "group": "desk",
+    "parts": 13,
+    "sizeCm": [
+      23,
+      10,
+      2
+    ],
+    "power": "18650 battery"
+  },
+  {
+    "slug": "desk-thermometer-3d",
+    "group": "desk",
+    "parts": 14,
+    "sizeCm": [
+      16,
+      14,
+      3
+    ],
+    "power": "18650 battery"
+  },
+  {
+    "slug": "blowout-candle-3d",
+    "group": "desk",
+    "parts": 14,
+    "sizeCm": [
+      16,
+      15,
+      7
+    ],
+    "power": "18650 battery"
+  },
+  {
+    "slug": "morse-key-3d",
+    "group": "desk",
+    "parts": 15,
+    "sizeCm": [
+      19,
+      8,
+      3
+    ],
+    "power": "18650 battery"
+  },
+  {
+    "slug": "music-box-3d",
+    "group": "desk",
+    "parts": 15,
+    "sizeCm": [
+      16,
+      16,
+      7
+    ],
+    "power": "18650 battery"
+  },
+  {
+    "slug": "night-light-3d",
+    "group": "desk",
+    "parts": 16,
+    "sizeCm": [
+      18,
+      9,
+      3
+    ],
+    "power": "18650 battery"
+  },
+  {
+    "slug": "mood-lamp-3d",
+    "group": "desk",
+    "parts": 17,
+    "sizeCm": [
+      10,
+      11,
+      7
+    ],
+    "power": "18650 battery"
+  },
+  {
+    "slug": "running-lights-3d",
+    "group": "desk",
+    "parts": 20,
+    "sizeCm": [
+      11,
+      13,
+      3
+    ],
+    "power": "18650 battery"
+  },
+  {
+    "slug": "electronic-dice-3d",
+    "group": "desk",
+    "parts": 21,
+    "sizeCm": [
+      24,
+      8,
+      2
+    ],
+    "power": "18650 battery"
+  },
+  {
+    "slug": "flapping-bird-3d",
+    "group": "showpieces",
+    "parts": 10,
+    "sizeCm": [
+      17,
+      14,
+      9
+    ],
+    "power": "18650 battery"
+  },
+  {
+    "slug": "servo-gate-3d",
+    "group": "showpieces",
+    "parts": 11,
+    "sizeCm": [
+      15,
+      9,
+      6
+    ],
+    "power": "USB"
+  },
+  {
+    "slug": "oil-rig-3d",
+    "group": "showpieces",
+    "parts": 12,
+    "sizeCm": [
+      17,
+      13,
+      11
+    ],
+    "power": "18650 battery"
+  },
+  {
+    "slug": "ferris-wheel-3d",
+    "group": "showpieces",
+    "parts": 12,
+    "sizeCm": [
+      17,
+      16,
+      16
+    ],
+    "power": "18650 battery"
+  },
+  {
+    "slug": "radar-3d",
+    "group": "showpieces",
+    "parts": 13,
+    "sizeCm": [
+      19,
+      16,
+      11
+    ],
+    "power": "18650 battery"
+  },
+  {
+    "slug": "helicopter-3d",
+    "group": "showpieces",
+    "parts": 13,
+    "sizeCm": [
+      23,
+      17,
+      9
+    ],
+    "power": "18650 battery"
+  },
+  {
+    "slug": "carousel-3d",
+    "group": "showpieces",
+    "parts": 14,
+    "sizeCm": [
+      14,
+      14,
+      12
+    ],
+    "power": "18650 battery"
+  },
+  {
+    "slug": "rocket-pad-3d",
+    "group": "showpieces",
+    "parts": 23,
+    "sizeCm": [
+      17,
+      20,
+      16
+    ],
+    "power": "18650 battery"
+  }
+]

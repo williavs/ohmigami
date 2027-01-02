@@ -6,6 +6,7 @@
 // - the light sensor never lights; no show flashes the whole circuit faster than 3 times a second.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import { selfPoweredBoardNote, USB_BOARD_NAMES } from '../src/checks/complete.ts';
 import { build } from '../src/engine/index.ts';
 import { decodeMesh, placeParts } from '../src/guide/design.ts';
 import { hasPowerSource, hasSwitch, isBuzzerType, isLampType, isLightSensor, offReason } from '../src/hud/still-supply.ts';
@@ -46,21 +47,22 @@ const sentence = (text: string | undefined) => {
   assert.deepEqual(files, names, 'public/ready files must be exactly the listed circuits');
 }
 
-// 2. Every listed circuit has power, a way to switch it on, and something that shows or sounds.
+// 2. Every listed circuit has power, a way to switch it on (or plugs in via its USB board), and something that shows or sounds.
 const SWITCH_WAYS = ['sf-sw-slide-spdt', 'kc-sw-slide-ck-os102011', 'pwm-speed-board-1803bk', 'af-4090-usbc-breakout'];
-const POWER_TYPES = ['cell18650-tabs', 'cell18650-tabs-blue', 'cell18650-tabs-red', 'cell18650-protected-tabs', 'cell18650', 'kc-batteryholder-18650', 'holder-18650-open', 'af-2465-powerboost-1000c', 'af-4090-usbc-breakout', 'power', 'charger'];
+const POWER_TYPES = ['cell18650-tabs', 'cell18650-tabs-blue', 'cell18650-tabs-red', 'cell18650-protected-tabs', 'cell18650', 'kc-batteryholder-18650', 'holder-18650-open', 'af-2465-powerboost-1000c', 'af-4090-usbc-breakout', 'power', 'charger', ...Object.keys(USB_BOARD_NAMES)];
 const SHOWS = ['led', 'kc-led-', 'kc-12x9-5rm7-6', 'af-4440-oled-0-91', 'af-938-oled-128x64', 'tft28', 'af-5646-neopixel-5x5', 'motor', 'n20-gearmotor', 'af-711-dc-toy-motor', 'af-1143-micro-servo', 'servo'];
 for (const { name } of listed) {
   const spec: Spec = JSON.parse(fs.readFileSync(`public/ready/${name}.json`, 'utf8'));
+  const selfUsb = Boolean(selfPoweredBoardNote(spec));
   assert.ok(spec.parts.some(part => POWER_TYPES.includes(part.type)), `${name}: needs a real power source`);
-  assert.ok(spec.parts.some(part => SWITCH_WAYS.includes(part.type)) || Boolean(spec.kinetic), `${name}: needs a way to switch it on`);
+  assert.ok(spec.parts.some(part => SWITCH_WAYS.includes(part.type)) || selfUsb || Boolean(spec.kinetic), `${name}: needs a way to switch it on`);
   assert.ok(spec.parts.some(part => SHOWS.some(prefix => part.type === prefix || part.type.startsWith(prefix))), `${name}: needs a part that shows or sounds`);
-  if (!spec.kinetic) assert.ok(hasPowerSource(spec) && hasSwitch(spec), `${name}: still circuit needs a supply with + and - and a switch`);
+  if (!spec.kinetic) assert.ok(hasPowerSource(spec) && (hasSwitch(spec) || selfUsb), `${name}: still circuit needs a supply with + and - and a switch`);
 }
 
 // 3. Every listed still circuit: over 20 s the show changes something, every lamp lights at some moment, ids exist.
 const stillListed = listed.filter(({ name }) => !(JSON.parse(fs.readFileSync(`public/ready/${name}.json`, 'utf8')) as Spec).kinetic);
-assert.equal(stillListed.length, 14, 'expected the 14 still circuits listed');
+assert.ok(stillListed.length >= 14, `expected at least 14 still circuits listed, got ${stillListed.length}`);
 const STEP = 0.05;
 for (const { name } of stillListed) {
   const spec: Spec = JSON.parse(fs.readFileSync(`public/ready/${name}.json`, 'utf8'));

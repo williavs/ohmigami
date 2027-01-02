@@ -2,6 +2,7 @@
 // ("Solder the ground rail", "Wire the red LED"), one short note per step that matters for this step,
 // and one line per piece or part. Flat panels are soldered on paper first, then stood up square on a block.
 import { frameColours, type WireColour } from '../wire-colour.ts';
+import { selfPoweredBoardName } from '../checks/complete.ts';
 import { fastFusePhrase } from '../checks/fuse.ts';
 import { segmentClosest3 } from '../engine/obb.ts';
 import { rotPt } from '../engine/math.ts';
@@ -750,9 +751,13 @@ function describePieceLine(
 
 function legLine(l: LegConnection, spec: Spec, parts: Parts): string {
   const sp = spec.parts.find(p => p.id === l.part)!;
-  const dest = l.reachesPieces.length
+  let dest = l.reachesPieces.length
     ? l.reachesPieces.map(n => `#${n}`).join(' ')
     : listWords(l.reachesPins.map(rp => pieceEndName(spec, parts, rp)));
+  if (!dest) {
+    const netPins = spec.nets.find(n => n.name === l.net)?.pins.filter(([p, pin]) => p !== l.part || pin !== l.pin) ?? [];
+    dest = listWords(netPins.map(([part, pin]) => pieceEndName(spec, parts, { part, pin })));
+  }
   return `Bend ${shortName(plainPartName(spec, l.part, parts))} ${plainPinName(sp, l.pin, true)} to ${dest} (${shortMm(l.totalLegLengthMm)})`;
 }
 
@@ -1417,12 +1422,15 @@ export function assemblyOf(design: Design, parts: Parts = {}): Assembly {
       });
     }
 
+    const hasPwrNet = built.nets.some(n => n.kind === 'pwr');
     pushStep(testSteps, {
       kind: 'check',
       unitId: testUnitId,
       unitName: testUnitName,
       title: 'Test for shorts with the meter',
-      note: 'No steady beep between plus and ground. Each other wire beeps along its own path.',
+      note: hasPwrNet
+        ? 'No steady beep between plus and ground. Each other wire beeps along its own path.'
+        : 'No steady beep between any signal wire and ground. Each wire beeps along its own path.',
       holdingAid: 'none',
       pieceLines: [],
       partLines: [],
@@ -3567,6 +3575,8 @@ function wireNote(allSleeved: boolean, holdingAid: HoldingAid, first: Piece, tab
 }
 function firstPowerNote(design: Design, fastFuse: string): string {
   const { spec } = design;
+  const selfBoard = selfPoweredBoardName(spec);
+  if (selfBoard) return `Plug a USB cable into the ${selfBoard}.`;
   const hasUsbc = spec.parts.some(p => p.type === 'af-4090-usbc-breakout');
   const hasCell = spec.parts.some(p => isCell(spec, p.id));
   const hasCoin = spec.parts.some(p => p.type.startsWith('kc-keystone-10') || p.type === 'kc-keystone-500');

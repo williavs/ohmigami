@@ -94,8 +94,8 @@ const isSourcePlusPin = (part: SpecPart, pin: string): boolean => {
   return pin === '+';
 };
 
-/** Returns e.g. "Powered through the Pico's USB plug" when a USB board is the circuit's own power source. */
-export function selfPoweredBoardNote(spec: Spec): string | null {
+/** Returns e.g. "Pico" when a USB board is the circuit's own power source (no external supply wired). */
+export function selfPoweredBoardName(spec: Spec): string | null {
   const hasExternal = spec.parts.some(
     p => EXTERNAL_POWER_SOURCE_TYPES.has(p.type) && spec.nets.some(n => n.pins.some(([id]) => id === p.id)),
   );
@@ -104,7 +104,13 @@ export function selfPoweredBoardNote(spec: Spec): string | null {
     p => p.type in USB_BOARD_NAMES && spec.nets.some(n => n.pins.some(([id]) => id === p.id)),
   );
   if (!board) return null;
-  return `Powered through the ${USB_BOARD_NAMES[board.type]}'s USB plug`;
+  return USB_BOARD_NAMES[board.type];
+}
+
+/** Returns e.g. "Powered through the Pico's USB plug" when a USB board is the circuit's own power source. */
+export function selfPoweredBoardNote(spec: Spec): string | null {
+  const name = selfPoweredBoardName(spec);
+  return name ? `Powered through the ${name}'s USB plug` : null;
 }
 
 /** True when a real switch sits in series in the plus path from an external power source to the load rail. */

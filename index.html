@@ -44,11 +44,12 @@
     <button id="sheet-close" class="sheet-close-btn" type="button">Close</button>
   </div>
   <div id="findings" class="side-sheet-body">
-    <section id="power-panel" class="power-panel" aria-label="Power source" hidden></section>
-    <ul id="weak" aria-label="Warnings"></ul>
     <ul id="faults" aria-label="Faults"></ul>
+    <ul id="weak" aria-label="Warnings"></ul>
+    <section id="power-panel" class="power-panel" aria-label="Power source" hidden></section>
     <p id="part"></p>
-    <details id="build-notes" hidden><summary>Build notes</summary><p id="unchecked"></p></details>
+    <details id="spacing-notes" class="quiet-notes" hidden><summary id="spacing-notes-summary"></summary><ul id="spacing-list" aria-label="Spacing notes"></ul></details>
+    <details id="build-notes" class="quiet-notes" hidden><summary>Build notes</summary><p id="unchecked"></p></details>
     <footer id="foot"></footer>
   </div>
 </aside>
@@ -173,17 +174,21 @@
 <section id="welcome" aria-label="Welcome and sculpture gallery" hidden>
   <div class="welcome-head">
     <div class="welcome-copy">
-      <p class="welcome-lead">Grab the brass sculpture above to turn or move a part, or start from one below.</p>
+      <p class="welcome-lead">Grab the brass sculpture above to move a part, or start below.</p>
     </div>
     <div class="welcome-actions">
       <button id="welcome-make" class="primary" type="button">Make your own</button>
-      <button id="welcome-moving" type="button">Things that move</button>
-      <label class="btn" title="Open a Tackjoint .perfboard.json project or saved Ohmigami circuit">Open Tackjoint or file<input id="welcome-open" type="file" accept=".json,application/json"></label>
-      <button id="welcome-edit" type="button">Workbench</button>
-      <a id="welcome-draw" class="btn welcome-quiet-link" href="./draw.html">Draw a brass shape</a>
+      <details id="welcome-more" class="welcome-more">
+        <summary>More</summary>
+        <div class="welcome-more-list">
+          <label class="btn" title="Open a Tackjoint .perfboard.json project or saved Ohmigami circuit">Open Tackjoint or file<input id="welcome-open" type="file" accept=".json,application/json"></label>
+          <button id="welcome-edit" type="button">Workbench</button>
+          <a id="welcome-draw" class="btn welcome-quiet-link" href="./draw.html">Draw a brass shape</a>
+        </div>
+      </details>
     </div>
   </div>
-  <div id="welcome-gallery" class="welcome-gallery" aria-label="Circuit sculpture examples (drafts)"></div>
+  <div id="welcome-gallery" class="welcome-gallery" aria-label="Circuit sculpture gallery"></div>
   <nav class="more-links" aria-label="More tools and links">
       <a href="https://williavs.github.io/shellsmith/" target="_blank" rel="noopener">Shellsmith: printed cases</a>
       <a href="https://williavs.github.io/tackjoint/" target="_blank" rel="noopener">Tackjoint: perfboards</a>

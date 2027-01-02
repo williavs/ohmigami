@@ -23,7 +23,14 @@ import { type RoomName } from './hud/rooms.ts';
 import { DetailsSheet } from './hud/sheet.ts';
 import { faultTarget, wireStatus, type WireGap, type WireStatus } from './hud/status.ts';
 import { applyRoomPalette, isRoomName, loadSavedRoom, saveRoom } from './hud/theme.ts';
-import { GALLERY_TILES, WELCOME_HERO, WelcomeView } from './hud/welcome.ts';
+import {
+  GALLERY_FACTS,
+  GALLERY_FACTS_BY_SLUG,
+  GALLERY_TILES,
+  WELCOME_HERO,
+  WelcomeView,
+  galleryStyleForSlug,
+} from './hud/welcome.ts';
 import { StatusWire } from './hud/wire.ts';
 import { kineticExtraPartTypes } from './kinetic/index.ts';
 import { runLayoutBatch } from './make/layout-run.ts';
@@ -182,6 +189,9 @@ const detailsSheet = new DetailsSheet(
     powerPanel: $('#power-panel'),
     uncheckedEl: $('#unchecked'),
     weakList: $<HTMLUListElement>('#weak'),
+    spacingDetails: $<HTMLDetailsElement>('#spacing-notes'),
+    spacingSummary: $('#spacing-notes-summary'),
+    spacingList: $<HTMLUListElement>('#spacing-list'),
     faultsList: $<HTMLUListElement>('#faults'),
     partBox: $('#part'),
     fixButton: $<HTMLButtonElement>('#fix'),
@@ -214,7 +224,7 @@ function setCheckingStatus() {
   const pendingStatus = wireStatus(last, settledDangers(), { checking: true });
   lastStatus = pendingStatus;
   statusWire.update(pendingStatus, { animateClose: false });
-  detailsSheet.update(pendingStatus, { uncheckedText: NOT_CHECKED, weak: [] });
+  detailsSheet.update(pendingStatus, { uncheckedText: NOT_CHECKED, weak: [], spacing: [] });
 }
 
 function applyResistorLabelOverride(targetSpec: Spec, value: string | undefined) {
@@ -630,6 +640,11 @@ const lookSheet = new LookSheet(
     getMetas: () => metas,
     getMeshes: () => meshes,
     getRoom: () => currentRoom,
+    getSculptureStyle: () => {
+      const tileStyle = galleryStyleForSlug(circuitName);
+      if (tileStyle && spec && styleSuitability(spec, metas, tileStyle).ok) return tileStyle;
+      return 'minimal';
+    },
     onSelectStyle: style => setStyle(style, true),
     onSelectRoom: room => setRoom(room, true),
     onVisibilityChange: open => {
@@ -973,8 +988,19 @@ function applyFullResult(
   const uncheckedInfo = last.kinetic
     ? `${last.kinetic.summary} ${last.kinetic.safetyNotes.join(' ')} ${NOT_CHECKED}`
     : NOT_CHECKED;
+  const spacingNotes = closePowerRunNotes(last);
+  const remainingSpacing = new Map<string, number>();
+  for (const note of spacingNotes) {
+    remainingSpacing.set(note, (remainingSpacing.get(note) ?? 0) + 1);
+  }
+  const nonSpacingWarnings: string[] = [];
+  for (const msg of weakMessages) {
+    const count = remainingSpacing.get(msg) ?? 0;
+    if (count > 0) remainingSpacing.set(msg, count - 1);
+    else nonSpacingWarnings.push(msg);
+  }
   statusWire.update(status, { animateClose });
-  detailsSheet.update(status, { uncheckedText: uncheckedInfo, weak: weakMessages });
+  detailsSheet.update(status, { uncheckedText: uncheckedInfo, weak: nonSpacingWarnings, spacing: spacingNotes });
   const kInfo = last.kinetic ? ` ${last.kinetic.summary}` : '';
   const timedNote = last.timedOut ? ' Routing did not finish within the safety time limit.' : '';
   $('#foot').textContent = `Drag a part to move it. Drag the background to turn the view. Tap a part for height and tilt.${kInfo}${timedNote}`;
@@ -1025,7 +1051,7 @@ function update(
       ? `${last.kinetic.summary} ${last.kinetic.safetyNotes.join(' ')} ${NOT_CHECKED}`
       : NOT_CHECKED;
     statusWire.update(status, { animateClose });
-    detailsSheet.update(status, { uncheckedText: uncheckedInfo, weak: [] });
+    detailsSheet.update(status, { uncheckedText: uncheckedInfo, weak: [], spacing: [] });
     $('#foot').textContent = 'Drag a part to move it. Drag the background to turn the view. Tap a part for height and tilt.';
     playController.syncControls();
     return;
@@ -1048,7 +1074,7 @@ function update(
     ? `${last.kinetic.summary} ${last.kinetic.safetyNotes.join(' ')} ${NOT_CHECKED}`
     : NOT_CHECKED;
   statusWire.update(pendingStatus, { animateClose: false });
-  detailsSheet.update(pendingStatus, { uncheckedText: uncheckedInfo, weak: [] });
+  detailsSheet.update(pendingStatus, { uncheckedText: uncheckedInfo, weak: [], spacing: [] });
   $('#foot').textContent = 'Drag a part to move it. Drag the background to turn the view. Tap a part for height and tilt. Checking routes';
   playController.syncControls();
   syncControls();
@@ -1211,6 +1237,7 @@ async function loadCircuit(
   if (!keepSession) makeSession.clear();
   detailsSheet.setFixedMessage('');
   detailsSheet.clearActiveFault();
+  detailsSheet.resetNotes();
   statusWire.reset();
 
   spec = syncLibraryMetadata(structuredClone(validated), catalog);
@@ -1462,22 +1489,15 @@ const openCircuit = async (circuit: string, initialStyle?: string) => {
   await loadCircuit(data, circuit);
 };
 
-const MOVING_READY_SLUGS = new Set([
-  'ferris-wheel-3d',
-  'oil-rig-3d',
-  'helicopter-3d',
-  'servo-gate-3d',
-  'carousel-3d',
-  'flapping-bird-3d',
-  'radar-3d',
-  'rocket-pad-3d',
-]);
+const factOrder = new Map(GALLERY_FACTS.map((fact, idx) => [fact.slug, idx]));
+const orderReady = (list: ReadyEntry[]) =>
+  [...list].sort((a, b) => (factOrder.get(a.name) ?? Infinity) - (factOrder.get(b.name) ?? Infinity));
 const cleanReady = ready.filter(isClean);
-const movingReady = cleanReady.filter(circuit => MOVING_READY_SLUGS.has(circuit.name));
-const stillReady = cleanReady.filter(circuit => !MOVING_READY_SLUGS.has(circuit.name));
+const deskReady = orderReady(cleanReady.filter(circuit => GALLERY_FACTS_BY_SLUG[circuit.name]?.group !== 'showpieces'));
+const showpieceReady = orderReady(cleanReady.filter(circuit => GALLERY_FACTS_BY_SLUG[circuit.name]?.group === 'showpieces'));
 for (const [label, circuits] of [
-  ['Things that move', movingReady],
-  ['Still circuits', stillReady],
+  ['Build for your desk', deskReady],
+  ['Showpieces', showpieceReady],
   ['Still being worked on', ready.filter(circuit => !isClean(circuit))],
 ] as const) {
   const group = Object.assign(document.createElement('optgroup'), { label });
@@ -1510,7 +1530,7 @@ const welcomeView = new WelcomeView(
   {
     root: welcomeEl,
     makeButton: $<HTMLButtonElement>('#welcome-make'),
-    movingButton: $<HTMLButtonElement>('#welcome-moving'),
+    moreDetails: $<HTMLDetailsElement>('#welcome-more'),
     editHeroButton: $<HTMLButtonElement>('#welcome-edit'),
     openInput: $<HTMLInputElement>('#welcome-open'),
     galleryGrid: $('#welcome-gallery'),
@@ -1525,7 +1545,6 @@ const welcomeView = new WelcomeView(
       }).catch(fail);
     },
     onMakeYourOwn: () => makeSheet.openInMode('make'),
-    onThingsThatMove: () => makeSheet.openMovingTab(),
     onEditHero: () => view.ensureInView(true),
     onOpenFile: file => { handleUploadedFile(file).catch(fail); },
     onVisibilityChange: open => {

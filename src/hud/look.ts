@@ -25,6 +25,7 @@ export type LookSheetHandlers = {
   getMetas: () => Parts;
   getMeshes: () => Record<string, PartMesh>;
   getRoom: () => RoomName;
+  getSculptureStyle: () => RouterStyle;
   onSelectStyle: (style: RouterStyle) => void;
   onSelectRoom: (room: RoomName) => void;
   onVisibilityChange: (open: boolean) => void;
@@ -282,6 +283,7 @@ function summarizeHiddenStyles(
 
 export class LookSheet {
   private openState = false;
+  private moreShapesOpen = false;
   private styleCacheSig = '';
   private styleBuiltCache = new Map<RouterStyle, Built>();
   private renderToken = 0;
@@ -302,7 +304,10 @@ export class LookSheet {
   setOpen(open: boolean) {
     if (this.openState === open) return;
     this.openState = open;
-    if (!open) this.renderToken++;
+    if (!open) {
+      this.renderToken++;
+      this.moreShapesOpen = false;
+    }
     this.syncOpenAttributes();
     if (open) this.render();
     this.handlers.onVisibilityChange(open);
@@ -371,21 +376,138 @@ export class LookSheet {
       else hidden.push({ label: item.label, reason: check.reason });
     }
 
-    if (fitting.length > 0) {
-      const token = ++this.renderToken;
-      const sig = this.previewSpecSignature(spec);
-      if (sig !== this.styleCacheSig) {
-        this.styleCacheSig = sig;
-        this.styleBuiltCache.clear();
-      }
-      const pending: { style: RouterStyle; canvas: HTMLCanvasElement }[] = [];
-      const grid = document.createElement('div');
-      grid.className = 'look-grid';
-      for (const item of fitting) {
+    const compactOption = fitting.find(item => item.id === 'compact');
+    const sculptureOptions = fitting.filter(item => item.id !== 'compact');
+    const preferredSculpture = this.handlers.getSculptureStyle();
+    const defaultSculptureStyle: RouterStyle =
+      sculptureOptions.find(item => item.id === preferredSculpture)?.id ??
+      sculptureOptions.find(item => item.id === 'minimal')?.id ??
+      sculptureOptions[0]?.id ??
+      'minimal';
+    const activeSculptureStyle: RouterStyle =
+      currentStyle !== 'compact' && sculptureOptions.some(item => item.id === currentStyle)
+        ? currentStyle
+        : defaultSculptureStyle;
+
+    const token = ++this.renderToken;
+    const sig = this.previewSpecSignature(spec);
+    if (sig !== this.styleCacheSig) {
+      this.styleCacheSig = sig;
+      this.styleBuiltCache.clear();
+    }
+
+    const queuePreview = (
+      list: { style: RouterStyle; canvas: HTMLCanvasElement }[],
+      style: RouterStyle,
+      canvas: HTMLCanvasElement,
+    ) => {
+      const cached = style === currentStyle ? built : this.styleBuiltCache.get(style);
+      drawSculptureThumb(canvas, cached ?? built, meshes, currentRoom);
+      if (!cached && spec.parts.length < 30) list.push({ style, canvas });
+    };
+
+    const runPreviewQueue = (list: { style: RouterStyle; canvas: HTMLCanvasElement }[]) => {
+      const step = () => {
+        if (token !== this.renderToken || !this.openState || list.length === 0) return;
+        const next = list.shift()!;
+        const previewBuilt = this.builtForStyle(spec, next.style, currentStyle, built);
+        drawSculptureThumb(next.canvas, previewBuilt, meshes, currentRoom);
+        if (list.length > 0) requestAnimationFrame(step);
+      };
+      if (list.length > 0) requestAnimationFrame(step);
+    };
+
+    const primaryPending: { style: RouterStyle; canvas: HTMLCanvasElement }[] = [];
+    const primaryGrid = document.createElement('div');
+    primaryGrid.className = 'look-grid';
+
+    if (compactOption) {
+      const card = document.createElement('button');
+      card.type = 'button';
+      card.className = 'look-card';
+      card.dataset.lookStyle = 'compact';
+      card.dataset.lookMode = 'compact';
+      const active = currentStyle === 'compact';
+      card.classList.toggle('active', active);
+      card.setAttribute('aria-pressed', String(active));
+      card.title = compactOption.description;
+
+      const canvas = document.createElement('canvas');
+      canvas.className = 'look-thumb';
+      canvas.width = THUMB_W;
+      canvas.height = THUMB_H;
+      queuePreview(primaryPending, 'compact', canvas);
+
+      const label = document.createElement('span');
+      label.className = 'look-card-label';
+      label.textContent = 'Compact';
+
+      card.append(canvas, label);
+      card.onclick = () => {
+        if (currentStyle !== 'compact') {
+          this.handlers.onSelectStyle('compact');
+        }
+      };
+      primaryGrid.append(card);
+    }
+
+    if (sculptureOptions.length > 0) {
+      const card = document.createElement('button');
+      card.type = 'button';
+      card.className = 'look-card';
+      card.dataset.lookStyle = defaultSculptureStyle;
+      card.dataset.lookMode = 'sculpture';
+      const active = currentStyle !== 'compact';
+      card.classList.toggle('active', active);
+      card.setAttribute('aria-pressed', String(active));
+      const activeInfo = sculptureOptions.find(item => item.id === activeSculptureStyle);
+      if (activeInfo) card.title = activeInfo.description;
+
+      const canvas = document.createElement('canvas');
+      canvas.className = 'look-thumb';
+      canvas.width = THUMB_W;
+      canvas.height = THUMB_H;
+      queuePreview(primaryPending, activeSculptureStyle, canvas);
+
+      const label = document.createElement('span');
+      label.className = 'look-card-label';
+      label.textContent = 'Sculpture';
+
+      card.append(canvas, label);
+      card.onclick = () => {
+        if (currentStyle === 'compact') {
+          this.handlers.onSelectStyle(defaultSculptureStyle);
+        }
+      };
+      primaryGrid.append(card);
+    }
+
+    if (primaryGrid.childElementCount > 0) {
+      styleSection.append(primaryGrid);
+      runPreviewQueue(primaryPending);
+    }
+
+    const hiddenLine = summarizeHiddenStyles(spec, hidden);
+    if (sculptureOptions.length > 1) {
+      const details = document.createElement('details');
+      details.className = 'look-more-shapes';
+      details.open = this.moreShapesOpen;
+
+      const summary = document.createElement('summary');
+      summary.textContent = 'More shapes';
+      details.append(summary);
+
+      const extraPending: { style: RouterStyle; canvas: HTMLCanvasElement }[] = [];
+      let extraRendered = false;
+      const extraGrid = document.createElement('div');
+      extraGrid.className = 'look-grid';
+
+      for (const item of sculptureOptions) {
         const card = document.createElement('button');
         card.type = 'button';
         card.className = 'look-card';
         card.dataset.lookStyle = item.id;
+        card.dataset.lookExtraShape = item.id;
         const active = item.id === currentStyle;
         card.classList.toggle('active', active);
         card.setAttribute('aria-pressed', String(active));
@@ -395,9 +517,7 @@ export class LookSheet {
         canvas.className = 'look-thumb';
         canvas.width = THUMB_W;
         canvas.height = THUMB_H;
-        const cached = item.id === currentStyle ? built : this.styleBuiltCache.get(item.id);
-        drawSculptureThumb(canvas, cached ?? built, meshes, currentRoom);
-        if (!cached && spec.parts.length < 30) pending.push({ style: item.id, canvas });
+        queuePreview(extraPending, item.id, canvas);
 
         const label = document.createElement('span');
         label.className = 'look-card-label';
@@ -409,21 +529,30 @@ export class LookSheet {
             this.handlers.onSelectStyle(item.id);
           }
         };
-        grid.append(card);
+        extraGrid.append(card);
       }
-      styleSection.append(grid);
-      const stepPending = () => {
-        if (token !== this.renderToken || !this.openState || pending.length === 0) return;
-        const next = pending.shift()!;
-        const previewBuilt = this.builtForStyle(spec, next.style, currentStyle, built);
-        drawSculptureThumb(next.canvas, previewBuilt, meshes, currentRoom);
-        if (pending.length > 0) requestAnimationFrame(stepPending);
-      };
-      if (pending.length > 0) requestAnimationFrame(stepPending);
-    }
+      details.append(extraGrid);
 
-    const hiddenLine = summarizeHiddenStyles(spec, hidden);
-    if (hiddenLine) {
+      if (hiddenLine) {
+        const note = document.createElement('p');
+        note.className = 'look-note';
+        note.textContent = hiddenLine;
+        details.append(note);
+      }
+
+      const startExtraPreviews = () => {
+        if (extraRendered) return;
+        extraRendered = true;
+        runPreviewQueue(extraPending);
+      };
+      details.addEventListener('toggle', () => {
+        this.moreShapesOpen = details.open;
+        if (details.open) startExtraPreviews();
+      });
+      if (details.open) startExtraPreviews();
+
+      styleSection.append(details);
+    } else if (hiddenLine) {
       const note = document.createElement('p');
       note.className = 'look-note';
       note.textContent = hiddenLine;

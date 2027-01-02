@@ -102,7 +102,7 @@ export class ModelOnlyView {
       const meta = document.createElement('p');
       meta.className = 'more-detail-line';
       const pins = entry.meta.pins.length;
-      meta.textContent = `Model only · ${formatKindLabel(entry.kind)}, ${pins} connection${pins === 1 ? '' : 's'}`;
+      meta.textContent = `Model only, ${formatKindLabel(entry.kind)}, ${pins} connection${pins === 1 ? '' : 's'}`;
 
       const reason = document.createElement('p');
       reason.className = 'more-detail-line';

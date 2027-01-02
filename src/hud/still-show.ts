@@ -396,6 +396,7 @@ const SHOWS: Record<string, (spec: Spec, base: ShowBase) => ShowParts> = {
   'music-box-3d': (_spec, base) => musicBox(base),
   'pixel-art-lamp-3d': (_spec, base) => pixelArtLamp(base),
   'pico-triple-blink-3d': trafficLights,
+  'traffic-lights-compact-3d': trafficLights,
   '18650-lantern-3d': (_spec, base) => brassLantern(base),
 };
 
