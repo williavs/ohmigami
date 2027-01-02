@@ -308,6 +308,10 @@ assert(fs.existsSync('public/parts/LICENSE.md'), 'public/parts/LICENSE.md must e
     'src/hud/gallery-facts.json is stale — rerun: node tools/build-gallery-facts.ts',
   );
 
+  for (const { slug, imageUrl } of GALLERY_TILES) {
+    assert.equal(imageUrl, `gallery/${slug}.png`, `${slug}: the tile shows its own picture`);
+    assert(fs.existsSync(`public/${imageUrl}`), `${slug}: picture file exists`);
+  }
   const grouped = groupGalleryTiles(GALLERY_TILES);
   assert.deepEqual(
     grouped.map(section => section.heading),

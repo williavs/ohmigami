@@ -73,13 +73,13 @@
  },
  {
   "name": "pico-triple-blink-3d",
-  "label": "Traffic lights",
+  "label": "Tall traffic lights",
   "faults": 0,
   "dangers": 0
  },
  {
   "name": "traffic-lights-compact-3d",
-  "label": "Traffic lights mini",
+  "label": "Traffic lights",
   "faults": 0,
   "dangers": 0
  },
